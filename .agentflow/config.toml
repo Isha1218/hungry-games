@@ -1,0 +1,5 @@
+test_cmd = "npm install --silent && npm test && npm run build"
+lint_cmd = ""
+ci_check_name = "test"
+base_branch = "main"
+max_parallel = 3
