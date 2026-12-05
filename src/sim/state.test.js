@@ -14,7 +14,12 @@ describe('makeState', () => {
       cause: null,
     });
     expect(state.time).toBe(0);
-    expect(state.items).toEqual([]);
+  });
+
+  it('scatters the same items for the same seed', () => {
+    const { items } = makeState(42);
+    expect(items).toHaveLength(52);
+    expect(items).toEqual(makeState(42).items);
   });
 
   it('builds the grid from the seed and stands the player on it', () => {
