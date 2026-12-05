@@ -1,3 +1,6 @@
+import { heightAt, makeGrid } from './grid.js';
+import { makeRng } from './rng.js';
+
 // World x and z run from 0 to 256 m, so the arena center is (128, 128).
 const CENTER = 128;
 
@@ -17,7 +20,11 @@ function makeTribute(id, district) {
   };
 }
 
-// grid and items stay empty until grid generation and item scattering exist.
+// items stay empty until item scattering exists.
 export function makeState(seed) {
-  return { grid: null, tributes: [makeTribute(0, 1)], items: [], time: 0 };
+  const rng = makeRng(seed);
+  const grid = makeGrid(rng);
+  const player = makeTribute(0, 1);
+  player.pos.y = heightAt(grid, player.pos.x, player.pos.z);
+  return { grid, tributes: [player], items: [], time: 0 };
 }
