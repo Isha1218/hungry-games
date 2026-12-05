@@ -12,9 +12,10 @@ To be filled in from the agentflow overview.
 ## Key Files
 | File | What |
 |---|---|
-| index.html, src/main.js | entry point |
+| index.html, src/main.js | entry point and game loop |
+| src/input.js, src/loop.js | keys to player intent; fixed-step timing |
 | src/sim/ | pure game logic and its tests |
-| src/view/ | Three.js scene (scene.js) and arena meshes (terrain.js) |
+| src/view/ | Three.js scene (scene.js), arena meshes (terrain.js), tribute figures and follow camera |
 | .agentflow/ | agentflow config, pipeline and runs |
 | .github/workflows/test.yml | CI: job `test` runs npm test and build |
 

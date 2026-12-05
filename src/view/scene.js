@@ -1,9 +1,10 @@
 import * as THREE from 'three';
+import { makeFigure } from './figure.js';
 import { makeGrass, makeItems, makeStockpileMarker, makeTerrain, makeTrees } from './terrain.js';
 
 const SKY = 0x9fd0ee;
 
-// Builds the renderer, camera and arena, and adds the canvas to `container`.
+// Builds the renderer, camera, arena and tribute figures, and adds the canvas to `container`.
 export function makeScene(state, container) {
   const { grid } = state;
   const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -19,11 +20,11 @@ export function makeScene(state, container) {
   const items = makeItems(grid, state.items);
   scene.add(makeTerrain(grid), makeTrees(grid), makeGrass(grid), makeStockpileMarker(grid), items.group);
 
-  // A fixed view over the center.
-  const mid = (grid.size * grid.cell) / 2;
+  // In the order of state.tributes.
+  const figures = state.tributes.map((t) => makeFigure(t.district));
+  scene.add(...figures.map((f) => f.group));
+
   const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
-  camera.position.set(mid, 70, mid + 80);
-  camera.lookAt(mid, 0, mid);
 
   const resize = () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -33,5 +34,5 @@ export function makeScene(state, container) {
   window.addEventListener('resize', resize);
   resize();
 
-  return { scene, camera, items, render: () => renderer.render(scene, camera) };
+  return { canvas: renderer.domElement, camera, items, figures, render: () => renderer.render(scene, camera) };
 }

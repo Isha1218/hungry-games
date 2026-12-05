@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { makeInput } from './input.js';
+
+function setup() {
+  const target = new EventTarget();
+  const send = (type, props) => target.dispatchEvent(Object.assign(new Event(type), props));
+  return {
+    input: makeInput(target),
+    down: (code, repeat = false) => send('keydown', { code, repeat }),
+    up: (code) => send('keyup', { code }),
+    blur: () => send('blur'),
+  };
+}
+
+describe('input', () => {
+  it('is idle with no keys', () => {
+    const { input } = setup();
+    expect(input.intent(1)).toEqual({
+      move: { x: 0, z: 0 }, sprint: false, jump: false, pickup: false, use: null,
+    });
+  });
+
+  it.each([
+    ['KeyW', 0, 0, 1],
+    ['KeyS', 0, 0, -1],
+    ['KeyD', 0, -1, 0],
+    ['KeyA', 0, 1, 0],
+    ['KeyW', Math.PI / 2, 1, 0],
+    ['KeyD', Math.PI / 2, 0, 1],
+  ])('%s at yaw %f moves toward (%f, %f)', (code, yaw, x, z) => {
+    const { input, down } = setup();
+    down(code);
+    const { move } = input.intent(yaw);
+    expect(move.x).toBeCloseTo(x);
+    expect(move.z).toBeCloseTo(z);
+  });
+
+  it('keeps diagonal moves at length 1 and cancels opposite keys', () => {
+    const { input, down, up } = setup();
+    down('KeyW');
+    down('KeyD');
+    const { move } = input.intent(0.7);
+    expect(Math.hypot(move.x, move.z)).toBeCloseTo(1);
+    up('KeyD');
+    down('KeyS');
+    expect(input.intent(0).move).toEqual({ x: 0, z: 0 });
+  });
+
+  it('sends pickup and use once per press', () => {
+    const { input, down } = setup();
+    down('KeyE');
+    down('Digit3');
+    expect(input.intent(0)).toMatchObject({ pickup: true, use: 2 });
+    down('KeyE', true);
+    down('Digit3', true);
+    expect(input.intent(0)).toMatchObject({ pickup: false, use: null });
+  });
+
+  it('keeps a tap that ends before the next step', () => {
+    const { input, down, up } = setup();
+    for (const code of ['Space', 'KeyE']) {
+      down(code);
+      up(code);
+    }
+    expect(input.intent(0)).toMatchObject({ jump: true, pickup: true });
+    expect(input.intent(0)).toMatchObject({ jump: false, pickup: false });
+  });
+
+  it('holds sprint and jump until released or the window loses focus', () => {
+    const { input, down, up, blur } = setup();
+    down('ShiftLeft');
+    down('Space');
+    input.intent(0);
+    expect(input.intent(0)).toMatchObject({ sprint: true, jump: true });
+    up('Space');
+    expect(input.intent(0)).toMatchObject({ sprint: true, jump: false });
+    blur();
+    expect(input.intent(0).sprint).toBe(false);
+  });
+});
