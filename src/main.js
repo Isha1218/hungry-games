@@ -5,6 +5,7 @@ import { makeFixedStep } from './loop.js';
 import { makeRng } from './sim/rng.js';
 import { makeState } from './sim/state.js';
 import { step } from './sim/step.js';
+import { makeHud, restartOnKey } from './ui/hud.js';
 import { lockPointer, makeFollowCamera } from './view/camera.js';
 import { makeScene } from './view/scene.js';
 
@@ -20,6 +21,8 @@ const view = makeScene(state, document.body);
 const orbit = makeFollowCamera(view.camera, state.grid, player.yaw);
 lockPointer(view.canvas, orbit.look);
 const input = makeInput(window);
+const hud = makeHud(document.body, seed);
+restartOnKey(window, player, location);
 
 // Positions before the latest step, for blending.
 let previous = state.tributes.map((t) => ({ ...t.pos }));
@@ -39,6 +42,7 @@ function draw(alpha) {
   });
   orbit.follow(view.figures[0].group.position);
   view.render();
+  hud.update(player);
 }
 
 // Start each figure in place, so the first frame does not count as walking.
