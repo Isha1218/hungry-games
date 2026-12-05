@@ -16,6 +16,7 @@ To be filled in from the agentflow overview.
 | src/input.js, src/loop.js | keys to player intent; fixed-step timing |
 | src/sim/ | pure game logic and its tests |
 | src/view/ | Three.js scene (scene.js), arena meshes (terrain.js), tribute figures and follow camera |
+| src/ui/hud.js | DOM health and hunger bars, slots, seed label, death overlay, R to restart |
 | .agentflow/ | agentflow config, pipeline and runs |
 | .github/workflows/test.yml | CI: job `test` runs npm test and build |
 
