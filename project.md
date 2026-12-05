@@ -13,6 +13,8 @@ To be filled in from the agentflow overview.
 | File | What |
 |---|---|
 | index.html, src/main.js | entry point |
+| src/sim/ | pure game logic and its tests |
+| src/view/ | Three.js scene (scene.js) and arena meshes (terrain.js) |
 | .agentflow/ | agentflow config, pipeline and runs |
 | .github/workflows/test.yml | CI: job `test` runs npm test and build |
 
