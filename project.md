@@ -3,23 +3,42 @@
 ## Overview
 Single-player 3D battle royale in the browser. You and 23 AI tributes fight in an arena until one survives. Gamemakers (not a shrinking zone) add mutts, fires and other dangers. Built with agentflow.
 
+Playable now (m1): explore a seeded arena, pick up and use food and medicine, and avoid starving. The other tributes and Gamemakers come in later milestones.
+
 ## Tech Stack
 Three.js for rendering, Vite for dev and build, Vitest for game-logic tests. Plain JavaScript (ES modules).
 
 ## Architecture
-To be filled in from the agentflow overview.
+A pure simulation steps 20 times a second; the view and HUD only read its state and events.
+- `src/sim/` never imports `three` or touches the DOM. `step(state, intents, rng, dt)` runs movement, items, then survival, and returns events.
+- Intents are keyed by tribute id, so later AI tributes follow the player's rules.
+- World x and z run from 0 to 256 m (128×128 cells of 2 m).
+- All UI words live in `sim/strings.js`.
+- `?seed=` picks the map; without it the seed is random.
 
 ## Key Files
 | File | What |
 |---|---|
-| index.html, src/main.js | entry point and game loop |
-| src/input.js, src/loop.js | keys to player intent; fixed-step timing |
-| src/sim/ | pure game logic and its tests |
-| src/view/ | Three.js scene (scene.js), arena meshes (terrain.js), tribute figures and follow camera |
-| src/ui/hud.js | DOM health and hunger bars, slots, seed label, death overlay, R to restart |
+| index.html, src/main.js | entry point; wires sim, view, HUD and the loop |
+| src/input.js | keys and camera yaw to a player intent |
+| src/loop.js | fixed 50 ms step, frame time clamped to 0.25 s |
+| src/sim/state.js, step.js | initial state; one simulation step |
+| src/sim/rng.js | seeded random numbers |
+| src/sim/grid.js | terrain, heights and trees |
+| src/sim/movement.js | walk, sprint, jump, water, collisions |
+| src/sim/items.js | item placement, pickup, use |
+| src/sim/survival.js | hunger, starvation, death |
+| src/sim/strings.js | UI words |
+| src/view/scene.js | Three.js renderer and scene |
+| src/view/terrain.js | arena, tree, grass, item and stockpile meshes |
+| src/view/figure.js | jointed tribute figure |
+| src/view/camera.js | follow camera and pointer lock |
+| src/ui/hud.js | health and hunger bars, slots, seed label, death overlay, R to restart |
+| src/**/*.test.js | Vitest tests, next to the code they cover |
 | .agentflow/ | agentflow config, pipeline and runs |
 | .github/workflows/test.yml | CI: job `test` runs npm test and build |
 
 ## How to Run
-- `npm install`, then `npm run dev` and open the printed URL
-- `npm test` runs the logic tests
+- `npm install`, then `npm run dev` and open the printed URL (add `?seed=42` for a fixed map)
+- WASD move, Shift sprint, Space jump, click then mouse to look, E pick up, 1–4 use, R restart after death
+- `npm test` runs the tests; `npm run build` builds
