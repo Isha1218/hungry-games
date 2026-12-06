@@ -1,5 +1,7 @@
 // DOM overlay: health and hunger bars, inventory slots, seed label and death overlay.
 import { COUNTDOWN_TIME } from '../sim/countdown.js';
+import { districtCss } from '../palette.js';
+import { clockAt } from '../sim/clock.js';
 import { STRINGS } from '../sim/strings.js';
 
 const PANEL = 'background:rgba(0,0,0,0.55);border-radius:4px;';
@@ -39,8 +41,23 @@ export function makeHud(container, seed) {
   cross.className = 'crosshair';
   const count = el(root, 'position:absolute;top:18%;width:100%;text-align:center;font-size:72px;text-shadow:0 2px 6px #000;');
   const alive = el(root, `position:absolute;top:12px;left:12px;padding:4px 8px;${PANEL}`);
+  const day = el(root, `position:absolute;top:12px;left:50%;transform:translateX(-50%);padding:4px 8px;${PANEL}`);
+
+  // Alive list, shown only while Tab is held. One row per tribute, built on first use.
+  const list = el(root, `position:absolute;top:60px;left:12px;padding:8px;display:none;${PANEL}`);
+  let rows = null;
+  const buildRows = (tributes) => tributes.map((t) => {
+    const row = el(list, 'display:flex;align-items:center;gap:8px;margin:2px 0;');
+    const swatch = el(row, `width:12px;height:12px;border-radius:2px;background:${districtCss(t.district)};`);
+    swatch.className = 'swatch';
+    el(row, '', `${t.name} · ${STRINGS.district} ${t.district} · ${STRINGS[t.gender]}`);
+    return row;
+  });
 
   return {
+    showList(on) {
+      list.style.display = on ? 'block' : 'none';
+    },
     // `state` is optional: it adds the countdown and the alive count.
     update(player, state) {
       health.style.width = `${player.health}%`;
@@ -51,6 +68,9 @@ export function makeHud(container, seed) {
         slot.style.outline = player.equip === i && item ? '2px solid #ffd966' : 'none';
       });
       if (!state) return;
+      day.textContent = `${STRINGS.day} ${clockAt(state.time).day}`;
+      rows ??= buildRows(state.tributes);
+      state.tributes.forEach((t, i) => { rows[i].style.display = t.alive ? 'flex' : 'none'; });
       alive.textContent = `${STRINGS.alive}: ${state.tributes.filter((t) => t.alive).length}`;
       if (state.phase === 'countdown') count.textContent = String(Math.ceil(state.countdown ?? 0));
       else count.textContent = state.time < COUNTDOWN_TIME + 1 ? STRINGS.go : '';
@@ -67,4 +87,19 @@ export function restartOnKey(target, player, location) {
     url.searchParams.delete('seed');
     location.replace(url.href);
   });
+}
+
+// Holding Tab shows the alive list. preventDefault keeps the browser from moving focus.
+export function listOnTab(target, hud) {
+  target.addEventListener('keydown', (e) => {
+    if (e.code !== 'Tab') return;
+    e.preventDefault();
+    hud.showList(true);
+  });
+  target.addEventListener('keyup', (e) => {
+    if (e.code !== 'Tab') return;
+    e.preventDefault();
+    hud.showList(false);
+  });
+  target.addEventListener('blur', () => hud.showList(false));
 }
