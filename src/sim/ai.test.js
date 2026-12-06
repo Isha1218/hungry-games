@@ -1,0 +1,150 @@
+import { describe, it, expect } from 'vitest';
+import { makeState } from './state.js';
+import { makeRng } from './rng.js';
+import { perceive, perceptionRange, scoreActions, pickAction, power } from './ai.js';
+
+function fight(seed = 1) {
+  const s = makeState(seed);
+  s.phase = 'fight';
+  s.items = [];
+  for (const t of s.tributes) t.pos = { x: t.id * 1000, y: 0, z: 0 };
+  return s;
+}
+const place = (t, x, z) => (t.pos = { x, y: 0, z });
+const get = (list, kind) => list.find((a) => a.kind === kind);
+
+describe('perception', () => {
+  it('uses 40 m by day, 20 m at night, doubled at 4 or fewer', () => {
+    const s = fight();
+    expect(perceptionRange(s)).toBe(40);
+    s.time = 250;
+    expect(perceptionRange(s)).toBe(20);
+    for (const t of s.tributes.slice(4)) t.alive = false;
+    expect(perceptionRange(s)).toBe(40);
+  });
+  it('sees only living tributes in range', () => {
+    const s = fight();
+    const [a, b, c, d] = s.tributes;
+    place(a, 100, 100);
+    place(b, 130, 100);
+    place(c, 150, 100);
+    place(d, 110, 100);
+    d.alive = false;
+    expect(perceive(s, a)).toEqual([b]);
+    s.time = 250;
+    expect(perceive(s, a)).toEqual([]);
+  });
+});
+
+describe('scoring', () => {
+  it('eat and heal', () => {
+    const s = fight();
+    const t = s.tributes[0];
+    t.hunger = 40;
+    t.health = 50;
+    t.inv = [null, { kind: 'food' }, { kind: 'medicine' }, null];
+    const sc = scoreActions(s, t, []);
+    expect(get(sc, 'eat').score).toBeCloseTo(0.72);
+    expect(get(sc, 'eat').target).toBe(1);
+    expect(get(sc, 'heal').score).toBeCloseTo(0.65);
+    t.hunger = 80;
+    t.health = 90;
+    expect(get(scoreActions(s, t, []), 'eat')).toBeUndefined();
+    expect(get(scoreActions(s, t, []), 'heal')).toBeUndefined();
+  });
+  it('grab rows', () => {
+    const s = fight();
+    const t = s.tributes[0];
+    place(t, 100, 100);
+    t.hunger = 50;
+    t.health = 50;
+    s.items = [
+      { id: 1, kind: 'knife', x: 115, z: 100 },
+      { id: 2, kind: 'food', x: 100, z: 115 },
+      { id: 3, kind: 'medicine', x: 100, z: 85 },
+      { id: 4, kind: 'bow', x: 200, z: 100 },
+    ];
+    const sc = scoreActions(s, t, []);
+    expect(get(sc, 'grabWeapon').score).toBeCloseTo(0.4);
+    expect(get(sc, 'grabFood').score).toBeCloseTo(0.275);
+    expect(get(sc, 'grabMedicine').score).toBeCloseTo(0.25);
+    t.inv = [{ kind: 'spear' }, null, null, null];
+    expect(get(scoreActions(s, t, []), 'grabWeapon')).toBeUndefined();
+    t.inv = [{ kind: 'spear' }, { kind: 'x' }, { kind: 'x' }, { kind: 'x' }];
+    const full = scoreActions(s, t, []);
+    expect(get(full, 'grabFood')).toBeUndefined();
+  });
+  it('fight and flee', () => {
+    const s = fight();
+    const [a, b] = s.tributes;
+    place(a, 100, 100);
+    place(b, 110, 100);
+    a.traits = { aggression: 0.8, caution: 0.5, loyalty: 0.5 };
+    const sc = scoreActions(s, a, perceive(s, a));
+    // r = 1, d = 10, R = 40, living 24
+    expect(get(sc, 'fight').score).toBeCloseTo(0.8 * 0.5 * 0.75);
+    expect(get(sc, 'flee')).toBeUndefined(); // full health, equal power
+    s.ai[a.id] = { hitAt: 98 };
+    s.time = 100;
+    a.lastHitBy = b.id;
+    expect(get(scoreActions(s, a, [b]), 'fight').score).toBeCloseTo(0.3 + 0.8 * 0.5 * 0.75);
+    place(b, 130, 100);
+    expect(get(scoreActions(s, a, [b]), 'flee')).toBeUndefined();
+  });
+  it('weak AI flees, strong aggressive AI fights', () => {
+    const s = fight();
+    const [a, b] = s.tributes;
+    place(a, 100, 100);
+    place(b, 105, 100);
+    a.traits = { aggression: 0.9, caution: 0.9, loyalty: 0.5 };
+    a.health = 10;
+    b.inv[0] = { kind: 'spear' };
+    b.equip = 0;
+    const sc = scoreActions(s, a, [b]);
+    expect(get(sc, 'flee').score).toBeGreaterThan(get(sc, 'fight').score);
+    a.health = 100;
+    a.traits = { aggression: 0.9, caution: 0.2, loyalty: 0.5 };
+    a.inv[0] = { kind: 'spear' };
+    a.equip = 0;
+    b.inv[0] = null;
+    b.equip = null;
+    expect(power(a)).toBeGreaterThan(power(b));
+    const sc2 = scoreActions(s, a, [b]);
+    expect(get(sc2, 'flee')).toBeUndefined();
+    expect(get(sc2, 'fight').score).toBeGreaterThan(0.3);
+  });
+  it('hide rises at night and falls with few alive; wander is 0.1', () => {
+    const s = fight();
+    const t = s.tributes[0];
+    let spot = null;
+    const { grid } = s;
+    for (let i = 0; i < grid.terrain.length && !spot; i++) {
+      if (grid.terrain[i] === 3 && !grid.tree[i]) {
+        spot = { x: ((i % 128) + 0.5) * 2, z: (Math.floor(i / 128) + 0.5) * 2 };
+      }
+    }
+    place(t, spot.x, spot.z);
+    t.traits = { aggression: 0.5, caution: 0.5, loyalty: 0.5 };
+    expect(get(scoreActions(s, t, []), 'hide').score).toBeCloseTo(0.325);
+    expect(get(scoreActions(s, t, []), 'wander').score).toBe(0.1);
+    s.time = 250;
+    expect(get(scoreActions(s, t, []), 'hide').score).toBeCloseTo(0.575);
+    for (const o of s.tributes.slice(4)) o.alive = false;
+    expect(get(scoreActions(s, t, []), 'hide').score).toBeCloseTo(0.275);
+  });
+});
+
+describe('pickAction', () => {
+  it('hysteresis favours the current action', () => {
+    const s = fight();
+    const t = s.tributes[0];
+    const scores = [
+      { kind: 'a', score: 0.5 },
+      { kind: 'b', score: 0.55 },
+    ];
+    const rng = makeRng(1);
+    expect(pickAction(s, t, scores, rng).kind).toBe('b');
+    s.ai[0] = { action: 'a' };
+    expect(pickAction(s, t, scores, rng).kind).toBe('a');
+  });
+});
