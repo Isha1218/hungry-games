@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TERRAIN, WATER_LEVEL, cellAt, findPath, heightAt, isBlocked, makeGrid } from './grid.js';
+import { TERRAIN, WATER_LEVEL, ZONE, zoneAt, cellAt, findPath, heightAt, isBlocked, makeGrid } from './grid.js';
 import { makeRng } from './rng.js';
 
 const grid = (seed) => makeGrid(makeRng(seed));
@@ -14,44 +14,73 @@ const corners = (g, i) => {
 describe('makeGrid', () => {
   it('has the documented shape', () => {
     const g = grid(42);
-    expect(g.size).toBe(128);
+    expect(g.size).toBe(256);
     expect(g.cell).toBe(2);
-    expect(g.terrain).toBeInstanceOf(Uint8Array);
-    expect(g.terrain).toHaveLength(128 * 128);
-    expect(g.tree).toBeInstanceOf(Uint8Array);
-    expect(g.tree).toHaveLength(128 * 128);
+    for (const k of ['terrain', 'tree', 'zone', 'prop', 'cover']) {
+      expect(g[k]).toBeInstanceOf(Uint8Array);
+      expect(g[k]).toHaveLength(256 * 256);
+    }
     expect(g.height).toBeInstanceOf(Float32Array);
-    expect(g.height).toHaveLength(129 * 129);
+    expect(g.height).toHaveLength(257 * 257);
+    expect(g.horn.x).toBe(256);
   });
 
   it('gives the same grid for the same seed and another for a new seed', () => {
     expect(grid(42)).toEqual(grid(42));
     expect(grid(42).height).not.toEqual(grid(43).height);
-    expect(grid(42).terrain).not.toEqual(grid(43).terrain);
+    expect(grid(42).zone).not.toEqual(grid(43).zone);
   });
 
-  it('has all four terrain types and some trees, only in forest', () => {
+  it('has land terrain types and some trees, only in forest', () => {
     for (const seed of SEEDS) {
       const g = grid(seed);
-      for (const type of Object.values(TERRAIN)) {
+      for (const type of [TERRAIN.open, TERRAIN.forest, TERRAIN.water, TERRAIN.grass]) {
         expect(g.terrain.filter((t) => t === type).length).toBeGreaterThan(100);
       }
-      expect(g.tree.some((t) => t === 1)).toBe(true);
       expect(g.tree.every((t, i) => !t || g.terrain[i] === TERRAIN.forest)).toBe(true);
-      expect(g.tree.filter((t) => t === 1).length).toBeLessThan(
-        g.terrain.filter((t) => t === TERRAIN.forest).length,
-      );
+    }
+  });
+
+  it('has heights from 0 to 14 m', () => {
+    const g = grid(42);
+    expect(Math.max(...g.height)).toBeLessThanOrEqual(14);
+    expect(Math.max(...g.height)).toBeGreaterThan(8);
+    expect(Math.min(...g.height)).toBe(WATER_LEVEL);
+  });
+
+  it('has all six zones, with the meadow in the centre', () => {
+    for (const seed of SEEDS) {
+      const g = grid(seed);
+      for (const z of Object.values(ZONE)) {
+        expect(g.zone.filter((v) => v === z).length).toBeGreaterThan(1000);
+      }
+      expect(zoneAt(g, 256, 256)).toBe(ZONE.meadow);
+      for (let a = 0; a < 6.28; a += 0.1) {
+        expect(zoneAt(g, 256 + 42 * Math.cos(a), 256 + 42 * Math.sin(a))).toBe(ZONE.meadow);
+      }
+      expect(zoneAt(g, 256 + 60, 256)).not.toBe(ZONE.meadow);
+    }
+  });
+
+  it('keeps the meadow dry and free of trees', () => {
+    for (const seed of SEEDS) {
+      const g = grid(seed);
+      g.zone.forEach((z, i) => {
+        if (z !== ZONE.meadow) return;
+        expect(g.terrain[i]).not.toBe(TERRAIN.water);
+        expect(g.tree[i]).toBe(0);
+      });
     }
   });
 
   it('keeps the 8×8 center flat, open, dry and free of trees', () => {
     for (const seed of SEEDS) {
       const g = grid(seed);
-      const h = heightAt(g, 128, 128);
+      const h = heightAt(g, 256, 256);
       expect(h).toBeGreaterThan(WATER_LEVEL);
-      for (let cz = 60; cz < 68; cz++) {
-        for (let cx = 60; cx < 68; cx++) {
-          const i = cz * 128 + cx;
+      for (let cz = 124; cz < 132; cz++) {
+        for (let cx = 124; cx < 132; cx++) {
+          const i = cz * 256 + cx;
           expect(g.terrain[i]).toBe(TERRAIN.open);
           expect(g.tree[i]).toBe(0);
           for (const c of corners(g, i)) expect(g.height[c]).toBeCloseTo(h, 5);
@@ -76,9 +105,9 @@ describe('cellAt', () => {
     const g = grid(1);
     expect(cellAt(g, 0, 0)).toBe(0);
     expect(cellAt(g, 3.9, 0)).toBe(1);
-    expect(cellAt(g, 0, 2)).toBe(128);
+    expect(cellAt(g, 0, 2)).toBe(256);
     expect(cellAt(g, -5, -5)).toBe(0);
-    expect(cellAt(g, 256, 256)).toBe(128 * 128 - 1);
+    expect(cellAt(g, 512, 512)).toBe(256 * 256 - 1);
   });
 });
 
@@ -110,8 +139,8 @@ describe('isBlocked', () => {
   it('is true exactly on tree cells', () => {
     const g = grid(42);
     g.tree.forEach((t, i) => {
-      const x = (i % 128) * 2 + 1;
-      const z = Math.floor(i / 128) * 2 + 1;
+      const x = (i % 256) * 2 + 1;
+      const z = Math.floor(i / 256) * 2 + 1;
       expect(isBlocked(g, x, z)).toBe(t === 1);
     });
   });

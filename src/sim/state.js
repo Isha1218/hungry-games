@@ -3,8 +3,8 @@ import { scatterItems } from './items.js';
 import { pickNames } from './names.js';
 import { makeRng } from './rng.js';
 
-// World x and z run from 0 to 256 m, so the arena center is (128, 128).
-const CENTER = 128;
+// World x and z run from 0 to 512 m, so the arena center is (256, 256).
+const CENTER = 256;
 
 export const TRIBUTES = 24;
 export const RING_RADIUS = 14;
