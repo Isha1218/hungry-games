@@ -53,7 +53,7 @@ async function main() {
   const rng = makeRng(seed);
   const player = state.tributes[0];
   // Decoration has its own sequence, so the sim's stays untouched.
-  const view = await makeScene(state, renderer, assets, makeRng(`${seed}:view`));
+  const view = await makeScene(state, renderer, assets, makeRng(`${seed}:view`), makeRng(`${seed}:looks`));
   loading.done();
   const orbit = makeFollowCamera(view.camera, state.grid, player.yaw);
   lockPointer(view.canvas, orbit.look);

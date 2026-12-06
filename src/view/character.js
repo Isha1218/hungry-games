@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { districtColour } from '../palette.js';
 
-const OUTFIT = 'characters/Male_Ranger.gltf';
 const ANIMATIONS = 'animations/UAL1_Standard.glb';
 const HEAD_BONES = ['Head', 'neck_01'];
 const HEAD_WEIGHT = 0.5;
@@ -13,7 +12,52 @@ const HAIR_COLOR = 0x4a3020;
 const GREY_GAIN = 1.5; // the greyscale outfit texture is dark, so it is brightened before tinting
 // The base neck is wider than the ranger's collar, so its lower part is drawn in around an
 // upright axis. Metres in the bind pose, fitted by eye to these two models.
-const NECK = { scale: 0.8, axisZ: -0.01, top: 1.65, full: 1.6, back: 0, front: 0.05 };
+// Keyed by base body. The female model is thinner-necked and her neck bone sits 3.5 cm lower.
+const BODIES = {
+  Superhero_Male_FullBody: {
+    mesh: 'SuperHero_Male',
+    outfit: 'Male_Ranger',
+    brows: 'Eyebrows_Regular',
+    neck: { scale: 0.8, axisZ: -0.01, top: 1.65, full: 1.6, back: 0, front: 0.05 },
+  },
+  Superhero_Female_FullBody: {
+    mesh: 'Superhero_Female',
+    outfit: 'Female_Ranger',
+    brows: 'Eyebrows_Female',
+    neck: { scale: 0.9, axisZ: -0.01, top: 1.615, full: 1.565, back: 0, front: 0.05 },
+  },
+};
+export const NECK = Object.fromEntries(Object.entries(BODIES).map(([name, b]) => [name, b.neck]));
+
+export const HAIR_COLORS = [0x1a1410, 0x4a3020, 0x8a6040, 0xc8a560];
+// Hair file and whether a beard comes with it.
+const BOY_HAIR = [
+  ['Hair_SimpleParted', false],
+  ['Hair_Buzzed', false],
+  ['Hair_SimpleParted', true],
+  ['Hair_Buzzed', true],
+];
+const GIRL_HAIR = ['Hair_Long', 'Hair_Buns', 'Hair_BuzzedFemale'];
+
+// The look of tribute `id`: boys on even ids, girls on odd. Always draws two numbers from rng.
+export function lookFor(id, rng) {
+  const girl = id % 2 === 1;
+  const style = rng();
+  const colour = rng();
+  const body = girl ? 'Superhero_Female_FullBody' : 'Superhero_Male_FullBody';
+  const [hair, beard] = girl
+    ? [GIRL_HAIR[Math.floor(style * GIRL_HAIR.length)], false]
+    : BOY_HAIR[Math.floor(style * BOY_HAIR.length)];
+  return {
+    district: Math.floor(id / 2) + 1,
+    body,
+    outfit: BODIES[body].outfit,
+    hair,
+    beard: beard ? 'Hair_Beard' : null,
+    brows: BODIES[body].brows,
+    hairColor: HAIR_COLORS[Math.floor(colour * HAIR_COLORS.length)],
+  };
+}
 
 // The triangles of `index` whose three vertices each have at least HEAD_WEIGHT of their skin
 // weight on the head and neck. skinIndex and skinWeight are flat, with four entries per vertex;
@@ -52,23 +96,23 @@ const flat = (attribute) =>
     attribute.getComponent(Math.floor(i / attribute.itemSize), i % attribute.itemSize),
   );
 
-// Narrows the neck inside the collar, fading out upward and toward the chin.
-function tuckNeck(position) {
+// Narrows the neck (per-body values in `NECK`) inside the collar, fading out upward and toward the chin.
+function tuckNeck(position, neck) {
   const tucked = position.clone();
   for (let i = 0; i < tucked.count; i++) {
     const z = tucked.getZ(i);
     const amount =
-      (1 - THREE.MathUtils.smoothstep(tucked.getY(i), NECK.full, NECK.top)) *
-      (1 - THREE.MathUtils.smoothstep(z, NECK.back, NECK.front));
-    const scale = THREE.MathUtils.lerp(1, NECK.scale, amount);
+      (1 - THREE.MathUtils.smoothstep(tucked.getY(i), neck.full, neck.top)) *
+      (1 - THREE.MathUtils.smoothstep(z, neck.back, neck.front));
+    const scale = THREE.MathUtils.lerp(1, neck.scale, amount);
     tucked.setX(i, tucked.getX(i) * scale);
-    tucked.setZ(i, NECK.axisZ + (z - NECK.axisZ) * scale);
+    tucked.setZ(i, neck.axisZ + (z - neck.axisZ) * scale);
   }
   return tucked;
 }
 
 // A new skinned mesh of only the head and neck of `body`, or null if no triangle qualifies.
-function cutHead(body) {
+function cutHead(body, neck) {
   const { attributes, index } = body.geometry;
   const kept = headTriangles(
     flat(attributes.skinIndex),
@@ -79,7 +123,7 @@ function cutHead(body) {
   if (kept.length === 0) return null;
   const geometry = new THREE.BufferGeometry().setIndex(kept);
   for (const [name, attribute] of Object.entries(attributes)) geometry.setAttribute(name, attribute);
-  geometry.setAttribute('position', tuckNeck(attributes.position));
+  geometry.setAttribute('position', tuckNeck(attributes.position, neck));
   const head = new THREE.SkinnedMesh(geometry, body.material);
   head.name = 'head';
   head.bind(body.skeleton, body.bindMatrix);
@@ -91,11 +135,19 @@ function cutHead(body) {
 // and `hair` and `brows` name files in characters/hair, whose nodes have the same names.
 export function makeCharacter(
   assets,
-  { district, body = 'Superhero_Male_FullBody', hair = 'Hair_SimpleParted', brows = 'Eyebrows_Regular' },
+  {
+    district,
+    body = 'Superhero_Male_FullBody',
+    outfit: outfitName = BODIES[body].outfit,
+    hair = 'Hair_SimpleParted',
+    beard = null,
+    brows = BODIES[body].brows,
+    hairColor = HAIR_COLOR,
+  },
 ) {
   // Cloned, so that each tribute has its own bones and materials.
-  const model = clone(assets.gltf[OUTFIT].scene);
-  model.getObjectByName('Male_Ranger_Head_Hood').visible = false;
+  const model = clone(assets.gltf[`characters/${outfitName}.gltf`].scene);
+  model.getObjectByName(`${outfitName}_Head_Hood`).visible = false;
 
   const meshes = [];
   model.traverse((o) => o.isSkinnedMesh && meshes.push(o));
@@ -123,7 +175,7 @@ export function makeCharacter(
 
   // The base character's other nodes are left out, its Eyebrows among them so brows don't double.
   const base = assets.gltf[`characters/${body}.gltf`].scene;
-  const head = cutHead(base.getObjectByName('SuperHero_Male'));
+  const head = cutHead(base.getObjectByName(BODIES[body].mesh), BODIES[body].neck);
   if (!head) console.error(`No head triangles in ${body}`);
   const { skeleton, parent } = meshes[0];
   // The shipped hair textures are grey, made to be tinted, so hair and brows get a colour here.
@@ -131,11 +183,11 @@ export function makeCharacter(
     const part = assets.gltf[`characters/hair/${name}.gltf`].scene.getObjectByName(name)?.clone();
     if (part) {
       part.material = part.material.clone();
-      part.material.color.set(HAIR_COLOR);
+      part.material.color.set(hairColor);
     }
     return part;
   };
-  for (const part of [head, base.getObjectByName('Eyes').clone(), hairPart(hair), hairPart(brows)]) {
+  for (const part of [head, base.getObjectByName('Eyes').clone(), hairPart(hair), beard && hairPart(beard), hairPart(brows)]) {
     if (!part) continue;
     const missing = bindByBoneName(part, skeleton);
     if (missing.length > 0) {

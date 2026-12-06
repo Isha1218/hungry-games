@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeCharacter } from './character.js';
+import { lookFor, makeCharacter } from './character.js';
 import { makeDecor } from './decor.js';
 import { makeGrass } from './grass.js';
 import { makeItems, makeStockpileMarker } from './items.js';
@@ -24,7 +24,7 @@ function shade(object, cast = true) {
 
 // Builds the camera, arena and tribute characters, drawn by `renderer` from makeRenderer.
 // `assets` is what loadAssets resolved to, and `rng` places the decoration.
-export async function makeScene(state, renderer, assets, rng) {
+export async function makeScene(state, renderer, assets, rng, looks) {
   const { grid } = state;
   const scene = new THREE.Scene();
   const sky = makeSky(scene, renderer);
@@ -51,7 +51,9 @@ export async function makeScene(state, renderer, assets, rng) {
   if (water.mesh) scene.add(shade(water.mesh, false));
 
   // In the order of state.tributes.
-  const figures = state.tributes.map((t) => makeCharacter(assets, { district: t.district }));
+  const figures = state.tributes.map((t) =>
+    makeCharacter(assets, looks ? lookFor(t.id, looks) : { district: t.district }),
+  );
   scene.add(...figures.map((f) => shade(f.group)));
 
   // Holds each tribute's equipped weapon and draws the arrows in flight.
