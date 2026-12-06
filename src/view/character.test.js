@@ -29,7 +29,12 @@ function loadModel(path) {
 
 const assets = { gltf: {} };
 beforeAll(async () => {
-  for (const path of ['characters/Male_Ranger.gltf', 'characters/Superhero_Male_FullBody.gltf']) {
+  for (const path of [
+    'characters/Male_Ranger.gltf',
+    'characters/Superhero_Male_FullBody.gltf',
+    'characters/hair/Hair_SimpleParted.gltf',
+    'characters/hair/Eyebrows_Regular.gltf',
+  ]) {
     assets.gltf[path] = await loadModel(path);
   }
   assets.gltf['animations/UAL1_Standard.glb'] = { animations: [new THREE.AnimationClip('Idle_Loop', 1, [])] };
@@ -123,6 +128,35 @@ describe('makeCharacter', () => {
     expect(named(character, 'SuperHero_Male')).toBeUndefined();
     expect(parts(character).every((m) => !m.frustumCulled)).toBe(true);
     expect(character.clips.map((c) => c.name)).toContain('Idle_Loop');
+  });
+
+  it('adds the hair and eyebrows on the outfit skeleton, at head height', () => {
+    const character = makeCharacter(assets, { district: 1 });
+    character.group.updateMatrixWorld(true);
+    const skeleton = named(character, 'Male_Ranger_Legs').skeleton;
+    const vertex = new THREE.Vector3();
+    for (const name of ['Hair_SimpleParted', 'Eyebrows_Regular']) {
+      const mesh = named(character, name);
+      expect(mesh.skeleton.bones).toEqual(skeleton.bones);
+      const bounds = new THREE.Box3();
+      for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+        bounds.expandByPoint(mesh.getVertexPosition(i, vertex).applyMatrix4(mesh.matrixWorld));
+      }
+      expect(bounds.min.y).toBeGreaterThan(1.55);
+      expect(bounds.max.y).toBeLessThan(1.9);
+    }
+  });
+
+  it('skips hair with a bone the skeleton lacks and warns, naming it', () => {
+    const hair = assets.gltf['characters/hair/Hair_SimpleParted.gltf'].scene.getObjectByName('Hair_SimpleParted');
+    const bone = hair.skeleton.bones.find((b) => b.name === 'Head');
+    bone.name = 'tail';
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const character = makeCharacter(assets, { district: 1 });
+    bone.name = 'Head';
+    expect(named(character, 'Hair_SimpleParted')).toBeUndefined();
+    expect(named(character, 'Eyebrows_Regular')).toBeDefined();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('tail'));
   });
 
   it('narrows the lower neck of the head, leaving the face and the loaded model as they were', () => {
