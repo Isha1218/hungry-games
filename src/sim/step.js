@@ -1,5 +1,6 @@
 import { pickup, useItem, dropAll } from './items.js';
 import { attack, tickArrows } from './combat.js';
+import { tickClock } from './clock.js';
 import { tickCountdown } from './countdown.js';
 import { moveTribute } from './movement.js';
 import { tickSurvival } from './survival.js';
@@ -31,6 +32,8 @@ export function step(state, intents, rng, dt) {
   events.push(...tickArrows(state, dt));
   for (const t of tributes) events.push(...tickSurvival(t, dt));
   for (const t of tributes) if (!t.alive && (t.inv.some(Boolean) || t.equip != null)) dropAll(t, state);
+
+  events.push(...tickClock(state, dt, events.filter((e) => e.type === 'death')));
 
   if (state.phase === 'fight' && state.winner === null) {
     const living = tributes.filter((t) => t.alive);
