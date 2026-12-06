@@ -20,7 +20,7 @@ const GAITS = [
   ['Sprint_Loop', 7],
 ];
 // What fades in and out as one: the locomotion blend, or a single clip.
-const SINGLES = ['Jump_Start', 'Jump_Loop', 'Jump_Land', 'Swim_Idle_Loop', 'Swim_Fwd_Loop', 'Death01'];
+const SINGLES = ['Jump_Start', 'Jump_Loop', 'Jump_Land', 'Swim_Idle_Loop', 'Swim_Fwd_Loop', 'Crouch_Idle_Loop', 'Crouch_Fwd_Loop', 'Death01'];
 const ONCE = ['Jump_Start', 'Jump_Land', 'Death01'];
 const LOCOMOTION = 'locomotion';
 
@@ -36,12 +36,13 @@ const ATTACK_OUT = 0.15; // s
 
 export const CLIPS = [...GAITS.map(([name]) => name), ...SINGLES];
 
-// 'dead', 'air', 'swim' or 'ground', checked in that order. `inWater` says whether the
+// 'dead', 'air', 'swim', 'crouch' or 'ground', checked in that order. `inWater` says whether the
 // tribute is over a water cell.
 export function pickState(t, inWater) {
   if (!t.alive) return 'dead';
   if (!t.onGround) return 'air';
-  return inWater ? 'swim' : 'ground';
+  if (inWater) return 'swim';
+  return t.crouching ? 'crouch' : 'ground';
 }
 
 // Weights by clip name for a ground speed in m/s. They blend the two neighbouring speed
@@ -107,6 +108,7 @@ export function makeAnimator({ group, mixer, clips }) {
     if (state === 'dead') return 'Death01';
     if (state === 'air') return since < JUMP_START_TIME ? 'Jump_Start' : 'Jump_Loop';
     if (state === 'swim') return speed < MOVING ? 'Swim_Idle_Loop' : 'Swim_Fwd_Loop';
+    if (state === 'crouch') return speed < MOVING ? 'Crouch_Idle_Loop' : 'Crouch_Fwd_Loop';
     if (landing) landing = since < (speed < MOVING ? LAND_TIME : LAND_MOVING_TIME);
     return landing ? 'Jump_Land' : LOCOMOTION;
   }

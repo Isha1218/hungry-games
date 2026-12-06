@@ -14,6 +14,9 @@ describe('pickState', () => {
     expect(pickState(tribute(true, false), true)).toBe('air');
     expect(pickState(tribute(true, true), true)).toBe('swim');
     expect(pickState(tribute(true, true), false)).toBe('ground');
+    expect(pickState({ alive: true, onGround: true, crouching: true }, false)).toBe('crouch');
+    expect(pickState({ alive: true, onGround: true, crouching: true }, true)).toBe('swim');
+    expect(pickState({ alive: true, onGround: false, crouching: true }, false)).toBe('air');
   });
 });
 
