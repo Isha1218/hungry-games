@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { STRINGS } from '../sim/strings.js';
 import { useItem } from '../sim/items.js';
 import { makeState } from '../sim/state.js';
-import { step } from '../sim/step.js';
 import { makeHud, restartOnKey } from './hud.js';
 
 // Just enough DOM for the HUD, so the tests need no browser.
@@ -22,10 +21,10 @@ function setup(seed = 42) {
   return {
     hud,
     player: makeState(seed).tributes[0],
+    nodes,
     texts: () => nodes().map((n) => n.textContent),
     // Health first, then hunger.
     fills: () => withCss('height:100%'),
-    overlay: () => withCss('flex-direction:column')[0],
   };
 }
 
@@ -56,17 +55,28 @@ describe('hud', () => {
     expect(texts()).not.toContain(STRINGS.medicine);
   });
 
-  it('shows the death overlay only after the player starves', () => {
-    const { hud, overlay, texts } = setup();
+  it('shows countdown, Go and the alive count', () => {
+    const { hud, texts } = setup();
     const state = makeState(42);
-    const player = state.tributes[0];
+    hud.update(state.tributes[0], state);
+    expect(texts()).toContain('10');
+    expect(texts()).toContain(`${STRINGS.alive}: 24`);
+    state.phase = 'fight';
+    state.time = 10.2;
+    hud.update(state.tributes[0], state);
+    expect(texts()).toContain(STRINGS.go);
+    state.time = 12;
+    hud.update(state.tributes[0], state);
+    expect(texts()).not.toContain(STRINGS.go);
+  });
+
+  it('highlights the equipped slot', () => {
+    const { hud, player, nodes } = setup();
+    player.inv[2] = { id: 1, kind: 'knife' };
+    player.equip = 2;
     hud.update(player);
-    expect(overlay().style.display).toBe('none');
-    while (player.alive) step(state, {}, () => 0, 0.5);
-    hud.update(player);
-    expect(overlay().style.display).toBe('flex');
-    expect(texts()).toContain(STRINGS.starved);
-    expect(texts()).toContain(STRINGS.restart);
+    expect(nodes().filter((n) => n.style.outline?.includes('solid'))).toHaveLength(1);
+    expect(nodes().some((n) => n.textContent === STRINGS.knife)).toBe(true);
   });
 });
 
