@@ -86,6 +86,8 @@ async function main() {
     const intents = { ...aiIntents(state, rng), [player.id]: input.intent(orbit.yaw) };
     const events = step(state, intents, rng, dt);
     for (const e of events) if (e.type === 'attack') animators[e.id]?.attack(e.weapon);
+    // The roll call is skipped when the match ends in the same step.
+    if (state.winner === null) for (const e of events) if (e.type === 'dusk') view.rollCall.start(e.fallen);
     view.items.sync(state.items);
   });
 
@@ -104,6 +106,7 @@ async function main() {
     });
     view.sync(state);
     orbit.follow(eye);
+    view.rollCall.update(dt);
     view.setTime(clockAt(state.time).frac);
     view.render();
     hud.update(player, state);
