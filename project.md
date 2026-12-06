@@ -34,7 +34,7 @@ A pure simulation steps 20 times a second; the view and HUD only read its state 
 | src/view/scene.js | Three.js scene and camera |
 | src/view/sky.js | sky, fog, fill light, environment map and the sun with following shadows |
 | src/view/terrain.js | arena, tree, grass, item and stockpile meshes |
-| src/view/figure.js | jointed tribute figure |
+| src/view/character.js | tribute model: district-tinted ranger with a head cut from the base body |
 | src/view/camera.js | follow camera and pointer lock |
 | src/ui/loading.js | loading screen with progress bar and failure message |
 | src/ui/hud.js | health and hunger bars, slots, seed label, death overlay, R to restart |
