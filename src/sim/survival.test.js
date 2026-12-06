@@ -52,3 +52,11 @@ describe('tickSurvival', () => {
     expect(t.alive).toBe(false);
   });
 });
+
+describe('cold', () => {
+  it('drains hunger x1.5 in the snow zone', () => {
+    const t = player({ zone: 2 });
+    run(t, 240);
+    expect(t.hunger).toBeCloseTo(0, 5);
+  });
+});

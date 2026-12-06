@@ -44,6 +44,7 @@ export function makeInput(target, isLocked = () => typeof document !== 'undefine
           z: (forward * Math.cos(yaw) + right * Math.sin(yaw)) / length,
         },
         sprint: held.has('ShiftLeft') || held.has('ShiftRight'),
+        crouch: held.has('KeyC'),
         jump: held.has('Space') || pressed.has('Space'),
         pickup: pressed.has('KeyE'),
         use: slot === -1 ? null : slot,

@@ -1,4 +1,8 @@
-import { TERRAIN, cellAt, heightAt, isBlocked } from './grid.js';
+import { TERRAIN, ZONE, cellAt, heightAt, isBlocked } from './grid.js';
+
+const CROUCH_SPEED = 2;
+const SHALLOW_FACTOR = 0.6;
+const MARSH_FACTOR = 0.75;
 
 const WALK_SPEED = 4; // m/s
 const SPRINT_SPEED = 7;
@@ -19,10 +23,19 @@ export function moveTribute(t, intent, grid, dt) {
     mx /= length;
     mz /= length;
   }
-  t.sprinting = Boolean(intent.sprint) && length > 0;
+  const crouching = Boolean(intent.crouch);
+  t.crouching = crouching;
+  t.sprinting = Boolean(intent.sprint) && length > 0 && !crouching;
   if (length > 0) t.yaw = Math.atan2(mx, mz);
 
-  const reach = (t.sprinting ? SPRINT_SPEED : WALK_SPEED) * (inWater ? WATER_FACTOR : 1) * dt;
+  const cell = cellAt(grid, pos.x, pos.z);
+  const wading = t.onGround && grid.terrain[cell] === TERRAIN.shallow;
+  t.wading = wading;
+  t.zone = grid.zone ? grid.zone[cell] : ZONE.meadow;
+  const marsh = t.onGround && t.zone === ZONE.marsh && !wading && !inWater;
+  const base = crouching ? CROUCH_SPEED : t.sprinting ? SPRINT_SPEED : WALK_SPEED;
+  const factor = inWater ? WATER_FACTOR : wading ? SHALLOW_FACTOR : marsh ? MARSH_FACTOR : 1;
+  const reach = base * factor * dt;
   const max = grid.size * grid.cell;
   const inside = (v) => Math.min(max, Math.max(0, v));
   // One axis at a time, so a tribute slides along a tree.
@@ -31,7 +44,7 @@ export function moveTribute(t, intent, grid, dt) {
   const z = inside(pos.z + mz * reach);
   if (!isBlocked(grid, pos.x, z)) pos.z = z;
 
-  if (intent.jump && t.onGround && !inWater) {
+  if (intent.jump && !crouching && t.onGround && !inWater) {
     vel.y = JUMP_SPEED;
     t.onGround = false;
   }

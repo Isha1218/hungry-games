@@ -242,3 +242,41 @@ describe('trees', () => {
     expect(t.pos.x).toBeLessThan(110);
   });
 });
+
+describe('crouch and zone speeds', () => {
+  it('crouches at 2 m/s with no sprint and no jump', () => {
+    const g = flatGrid();
+    const t = tribute(g);
+    run(t, g, intent(1, 0, { crouch: true, sprint: true, jump: true }), 1);
+    expect(t.pos.x).toBeCloseTo(102);
+    expect(t.crouching).toBe(true);
+    expect(t.sprinting).toBe(false);
+    expect(t.onGround).toBe(true);
+  });
+
+  it('wades through shallow water at x0.6', () => {
+    const g = flatGrid();
+    g.terrain.fill(TERRAIN.shallow);
+    const t = tribute(g);
+    run(t, g, intent(1, 0), 1);
+    expect(t.pos.x).toBeCloseTo(102.4);
+    expect(t.wading).toBe(true);
+  });
+
+  it('slows to x0.75 on marsh land', () => {
+    const g = flatGrid();
+    g.zone = new Uint8Array(128 * 128).fill(4);
+    const t = tribute(g);
+    run(t, g, intent(1, 0), 1);
+    expect(t.pos.x).toBeCloseTo(103);
+    expect(t.zone).toBe(4);
+  });
+
+  it('walks a bridge at full speed', () => {
+    const g = flatGrid();
+    g.terrain.fill(TERRAIN.bridge);
+    const t = tribute(g);
+    run(t, g, intent(1, 0), 1);
+    expect(t.pos.x).toBeCloseTo(104);
+  });
+});

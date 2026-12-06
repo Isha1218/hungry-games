@@ -16,7 +16,7 @@ describe('input', () => {
   it('is idle with no keys', () => {
     const { input } = setup();
     expect(input.intent(1)).toEqual({
-      move: { x: 0, z: 0 }, sprint: false, jump: false, pickup: false, use: null, attack: false, aim: 1,
+      move: { x: 0, z: 0 }, sprint: false, crouch: false, jump: false, pickup: false, use: null, attack: false, aim: 1,
     });
   });
 
@@ -97,5 +97,16 @@ describe('input', () => {
     expect(input.intent(0)).toMatchObject({ sprint: true, jump: false });
     blur();
     expect(input.intent(0).sprint).toBe(false);
+  });
+});
+
+describe('crouch key', () => {
+  it('holds crouch while C is down', () => {
+    const target = new EventTarget();
+    const input = makeInput(target, () => false);
+    target.dispatchEvent(Object.assign(new Event('keydown'), { code: 'KeyC' }));
+    expect(input.intent(0).crouch).toBe(true);
+    target.dispatchEvent(Object.assign(new Event('keyup'), { code: 'KeyC' }));
+    expect(input.intent(0).crouch).toBe(false);
   });
 });
