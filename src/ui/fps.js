@@ -3,7 +3,7 @@ export function makeFps(container, { window: span = 60 } = {}) {
   const doc = container.ownerDocument;
   const node = doc.createElement('div');
   node.style.cssText =
-    'position:fixed;left:8px;top:8px;padding:2px 6px;background:rgba(0,0,0,.6);color:#0f0;font:12px monospace;pointer-events:none;';
+    'position:fixed;left:12px;bottom:110px;padding:2px 6px;background:rgba(0,0,0,.6);color:#0f0;font:12px monospace;pointer-events:none;';
   container.appendChild(node);
 
   const times = [];

@@ -3,6 +3,8 @@ import { lookFor, makeCharacter } from './character.js';
 import { makeDecor } from './decor.js';
 import { makeGrass } from './grass.js';
 import { makeItems, makeStockpileMarker } from './items.js';
+import { makePortraits } from './portraits.js';
+import { makeRollCall } from './rollcall.js';
 import { makePlatforms } from './platforms.js';
 import { makeSky } from './sky.js';
 import { makeTerrain } from './terrain.js';
@@ -55,6 +57,8 @@ export async function makeScene(state, renderer, assets, rng, looks) {
     makeCharacter(assets, looks ? lookFor(t.id, looks) : { district: t.district }),
   );
   scene.add(...figures.map((f) => shade(f.group)));
+  // Heads rendered once, in the order of state.tributes.
+  const portraits = makePortraits(renderer, figures);
 
   // Holds each tribute's equipped weapon and draws the arrows in flight.
   const arrowGroup = new THREE.Group();
@@ -86,6 +90,9 @@ export async function makeScene(state, renderer, assets, rng, looks) {
 
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
 
+  scene.add(camera);
+  const rollCall = makeRollCall(camera, portraits, state.tributes);
+
   const resize = () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
@@ -104,5 +111,5 @@ export async function makeScene(state, renderer, assets, rng, looks) {
     renderer.render(scene, camera);
   };
 
-  return { canvas: renderer.domElement, camera, items, figures, sync, render, setTime: sky.setTime };
+  return { canvas: renderer.domElement, camera, items, figures, portraits, rollCall, sync, render, setTime: sky.setTime };
 }

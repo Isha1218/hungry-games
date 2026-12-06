@@ -11,7 +11,8 @@ import { step } from './sim/step.js';
 import { STRINGS } from './sim/strings.js';
 import { makeFps } from './ui/fps.js';
 import { showEnd } from './ui/end.js';
-import { makeHud, restartOnKey } from './ui/hud.js';
+import { makeAudio } from './ui/audio.js';
+import { listOnTab, makeHud, restartOnKey } from './ui/hud.js';
 import { makeLoading } from './ui/loading.js';
 import { makeAnimator } from './view/animation.js';
 import { loadAssets } from './view/assets.js';
@@ -59,6 +60,11 @@ async function main() {
   lockPointer(view.canvas, orbit.look);
   const input = makeInput(window);
   const hud = makeHud(document.body, seed);
+  listOnTab(window, hud);
+  const audio = makeAudio();
+  const resume = () => audio.resume();
+  window.addEventListener('pointerdown', resume);
+  window.addEventListener('keydown', resume);
   let ended = false;
   const checkEnd = () => {
     if (ended || (player.alive && state.winner !== 0)) return;
@@ -69,6 +75,7 @@ async function main() {
       won: player.alive,
       cause: player.cause,
       killerDistrict: killer?.district ?? null,
+      killerName: killer?.name ?? null,
       place: player.alive ? 1 : living + 1,
       kills: player.kills,
       time: state.time,
@@ -85,7 +92,12 @@ async function main() {
     if (!player.alive || state.winner !== null) return;
     const intents = { ...aiIntents(state, rng), [player.id]: input.intent(orbit.yaw) };
     const events = step(state, intents, rng, dt);
-    for (const e of events) if (e.type === 'attack') animators[e.id]?.attack(e.weapon);
+    for (const e of events) {
+      if (e.type === 'attack') animators[e.id]?.attack(e.weapon);
+      else if (e.type === 'death') audio.cannon();
+      // The roll call is skipped when the match ends in the same step.
+      else if (e.type === 'dusk' && state.winner === null) view.rollCall.start(e.fallen);
+    }
     view.items.sync(state.items);
   });
 
@@ -104,6 +116,7 @@ async function main() {
     });
     view.sync(state);
     orbit.follow(eye);
+    view.rollCall.update(dt);
     view.setTime(clockAt(state.time).frac);
     view.render();
     hud.update(player, state);
