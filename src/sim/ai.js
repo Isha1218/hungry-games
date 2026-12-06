@@ -272,7 +272,8 @@ export function aiIntent(state, t, rng) {
       const reach = weapon === 'bow' ? BOW_RANGE : WEAPONS[weapon].reach - 0.2;
       const yaw = Math.atan2(x.pos.x - t.pos.x, x.pos.z - t.pos.z);
       intent.aim = weapon === 'bow' ? yaw + (rng() * 2 - 1) * SPREAD : yaw;
-      if (d <= reach) intent.attack = true;
+      // Reaction stagger: odd ids swing on odd steps, so two duellists don't always trade killing blows.
+      if (d <= reach) intent.attack = Math.round(state.time / 0.05) % 2 === t.id % 2;
       else {
         if (d <= DIRECT) face(t, x.pos, intent);
         else walk(state, t, mem, { x: x.pos.x, z: x.pos.z, key: `t${x.id}` }, intent);
