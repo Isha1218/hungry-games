@@ -4,6 +4,7 @@ import { makeInput } from './input.js';
 import { makeFixedStep } from './loop.js';
 import { TERRAIN, cellAt } from './sim/grid.js';
 import { botIntents } from './sim/bots.js';
+import { clockAt } from './sim/clock.js';
 import { makeRng } from './sim/rng.js';
 import { makeState } from './sim/state.js';
 import { step } from './sim/step.js';
@@ -103,6 +104,7 @@ async function main() {
     });
     view.sync(state);
     orbit.follow(eye);
+    view.setTime(clockAt(state.time).frac);
     view.render();
     hud.update(player, state);
     checkEnd();

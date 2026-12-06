@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { SUN_DIRECTION, makeSky, snapToTexels } from './sky.js';
+import { SUN_DIRECTION, lightingAt, makeSky, snapToTexels } from './sky.js';
 
 // PMREM needs a GPU, so it is stubbed.
 vi.mock('three', async (original) => {
@@ -74,5 +74,50 @@ describe('sky', () => {
   it('leaves a snapped point where it is', () => {
     const once = snapToTexels(new THREE.Vector3(12.34, 5.67, 89.01));
     expect(snapToTexels(once).distanceTo(once)).toBeCloseTo(0);
+  });
+
+  it('matches the m2 look at midday', () => {
+    const l = lightingAt(0.35);
+    expect(l.sunIntensity).toBeCloseTo(3);
+    expect(l.sunColor.getHex()).toBe(0xfff0d0);
+    expect(l.hemi).toBeCloseTo(0.9);
+    expect(l.env).toBeCloseTo(0.3);
+    expect(l.fogColor.getHex()).toBe(0xb8c9d6);
+    expect(l.exposure).toBeCloseTo(0.9);
+    expect(l.elevation).toBeCloseTo(50);
+    expect(l.stars).toBe(0);
+  });
+
+  it('is dim with stars on at night', () => {
+    const l = lightingAt(0.9);
+    expect(l.sunIntensity).toBeLessThan(0.5);
+    expect(l.exposure).toBeLessThan(0.5);
+    expect(l.stars).toBe(1);
+  });
+
+  it('blends over 20 s without jumps', () => {
+    const at = (s) => lightingAt(s / 300);
+    expect(at(210).stars).toBe(0);
+    expect(at(220).stars).toBeCloseTo(0.5);
+    expect(at(230).stars).toBe(1);
+    expect(at(290).stars).toBe(1);
+    expect(at(300 - 0.001).stars).toBeCloseTo(at(0).stars, 2);
+    let prev = at(0);
+    for (let s = 0.5; s <= 300; s += 0.5) {
+      const cur = at(s);
+      expect(Math.abs(cur.exposure - prev.exposure)).toBeLessThan(0.02);
+      expect(Math.abs(cur.sunIntensity - prev.sunIntensity)).toBeLessThan(0.15);
+      prev = cur;
+    }
+  });
+
+  it('setTime darkens the scene and shows stars', () => {
+    const { scene, renderer, setTime, stars } = setup();
+    setTime(0.35);
+    expect(stars.visible).toBe(false);
+    setTime(0.9);
+    expect(stars.visible).toBe(true);
+    expect(renderer.toneMappingExposure).toBeLessThan(0.5);
+    expect(scene.fog.color.getHex()).not.toBe(0xb8c9d6);
   });
 });
