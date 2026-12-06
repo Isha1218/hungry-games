@@ -30,10 +30,12 @@ A pure simulation steps 20 times a second; the view and HUD only read its state 
 | src/sim/survival.js | hunger, starvation, death |
 | src/sim/strings.js | UI words |
 | src/view/renderer.js | WebGLRenderer (needs WebGL 2), ACES tone mapping |
+| src/view/assets.js | art file list; downloads with progress, then parses models and textures |
 | src/view/scene.js | Three.js scene and camera |
 | src/view/terrain.js | arena, tree, grass, item and stockpile meshes |
 | src/view/figure.js | jointed tribute figure |
 | src/view/camera.js | follow camera and pointer lock |
+| src/ui/loading.js | loading screen with progress bar and failure message |
 | src/ui/hud.js | health and hunger bars, slots, seed label, death overlay, R to restart |
 | src/**/*.test.js | Vitest tests, next to the code they cover |
 | .agentflow/ | agentflow config, pipeline and runs |

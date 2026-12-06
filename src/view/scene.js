@@ -5,7 +5,8 @@ import { makeGrass, makeItems, makeStockpileMarker, makeTerrain, makeTrees } fro
 const SKY = 0x9fd0ee;
 
 // Builds the camera, arena and tribute figures, drawn by `renderer` from makeRenderer.
-export async function makeScene(state, renderer) {
+// `assets` is what loadAssets resolved to.
+export async function makeScene(state, renderer, assets) {
   const { grid } = state;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
