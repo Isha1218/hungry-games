@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { makeFigure } from './figure.js';
+import { makeCharacter } from './character.js';
 import { makeItems, makeStockpileMarker } from './items.js';
 import { makeSky } from './sky.js';
 import { makeGrass, makeTerrain } from './terrain.js';
+import { makeWater } from './water.js';
 
 // ez-tree is large, so it downloads behind the loading screen instead of delaying it.
 const treesModule = import('./trees.js');
@@ -17,7 +18,7 @@ function shade(object, cast = true) {
   return object;
 }
 
-// Builds the camera, arena and tribute figures, drawn by `renderer` from makeRenderer.
+// Builds the camera, arena and tribute characters, drawn by `renderer` from makeRenderer.
 // `assets` is what loadAssets resolved to, and `rng` places the decoration.
 export async function makeScene(state, renderer, assets, rng) {
   const { grid } = state;
@@ -34,8 +35,11 @@ export async function makeScene(state, renderer, assets, rng) {
     ...[makeGrass(grid), makeStockpileMarker(grid), items.group].map((o) => shade(o)),
   );
 
+  const water = makeWater(grid, assets.textures, sky);
+  if (water.mesh) scene.add(shade(water.mesh, false));
+
   // In the order of state.tributes.
-  const figures = state.tributes.map((t) => makeFigure(t.district));
+  const figures = state.tributes.map((t) => makeCharacter(assets, { district: t.district }));
   scene.add(...figures.map((f) => shade(f.group)));
 
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
@@ -51,6 +55,7 @@ export async function makeScene(state, renderer, assets, rng) {
   const render = () => {
     sky.follow(figures[0].group.position);
     forest.update(camera.position);
+    water.update(performance.now() / 1000);
     renderer.render(scene, camera);
   };
 

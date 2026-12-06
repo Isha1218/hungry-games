@@ -62,26 +62,28 @@ async function main() {
     view.items.sync(state.items);
   });
 
-  function draw(alpha) {
+  // Only the idle clip plays for now.
+  for (const { mixer, clips } of view.figures) {
+    mixer.clipAction(THREE.AnimationClip.findByName(clips, 'Idle_Loop')).play();
+  }
+
+  function draw(alpha, dt) {
     state.tributes.forEach((t, i) => {
-      const { group, walk } = view.figures[i];
-      const { x, z } = group.position;
+      const { group, mixer } = view.figures[i];
       group.position.lerpVectors(previous[i], t.pos, alpha);
       group.rotation.y = t.yaw;
-      walk(Math.hypot(group.position.x - x, group.position.z - z));
+      mixer.update(dt);
     });
     orbit.follow(view.figures[0].group.position);
     view.render();
     hud.update(player);
   }
 
-  // Start each figure in place, so the first frame does not count as walking.
-  state.tributes.forEach((t, i) => view.figures[i].group.position.copy(t.pos));
-
   const timer = new THREE.Timer();
   const frame = (timestamp) => {
     timer.update(timestamp);
-    draw(advance(timer.getDelta()));
+    const dt = timer.getDelta();
+    draw(advance(dt), dt);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
