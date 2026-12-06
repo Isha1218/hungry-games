@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { bindByBoneName, headTriangles, makeCharacter } from './character.js';
+import { makeRng } from '../sim/rng.js';
+import { bindByBoneName, headTriangles, lookFor, makeCharacter, NECK } from './character.js';
 import { loadModel } from './test-models.js';
 
 const assets = { gltf: {} };
@@ -11,6 +12,11 @@ beforeAll(async () => {
     'characters/Superhero_Male_FullBody.gltf',
     'characters/hair/Hair_SimpleParted.gltf',
     'characters/hair/Eyebrows_Regular.gltf',
+    'characters/Female_Ranger.gltf',
+    'characters/Superhero_Female_FullBody.gltf',
+    ...['Eyebrows_Female', 'Hair_Beard', 'Hair_Buzzed', 'Hair_BuzzedFemale', 'Hair_Long', 'Hair_Buns'].map(
+      (n) => `characters/hair/${n}.gltf`,
+    ),
   ]) {
     assets.gltf[path] = await loadModel(path);
   }
@@ -201,5 +207,87 @@ describe('makeCharacter', () => {
     expect(named(character, 'head')).toBeUndefined();
     expect(named(character, 'Eyes')).toBeDefined();
     expect(error).toHaveBeenCalledOnce();
+  });
+});
+
+describe('lookFor', () => {
+  const looks = (seed) => {
+    const rng = makeRng(seed);
+    return Array.from({ length: 24 }, (_, id) => lookFor(id, rng));
+  };
+
+  it('gives each district one male and one female body with different hair', () => {
+    const all = looks(7);
+    for (let d = 0; d < 12; d++) {
+      const [boy, girl] = [all[2 * d], all[2 * d + 1]];
+      expect(boy.district).toBe(d + 1);
+      expect(girl.district).toBe(d + 1);
+      expect(boy.body).toBe('Superhero_Male_FullBody');
+      expect(girl.body).toBe('Superhero_Female_FullBody');
+      expect(boy.outfit).toBe('Male_Ranger');
+      expect(girl.outfit).toBe('Female_Ranger');
+      expect(boy.hair).not.toBe(girl.hair);
+      expect(girl.beard).toBeNull();
+    }
+  });
+
+  it('is deterministic and uses every style and colour', () => {
+    expect(looks(3)).toEqual(looks(3));
+    const all = Array.from({ length: 20 }, (_, i) => looks(i)).flat();
+    expect(new Set(all.map((l) => l.hair + l.beard)).size).toBe(7);
+    expect(new Set(all.map((l) => l.hairColor)).size).toBe(4);
+  });
+});
+
+describe('female character', () => {
+  const look = { district: 2, body: 'Superhero_Female_FullBody', hair: 'Hair_Long', brows: 'Eyebrows_Female' };
+  const named = (c, n) => c.group.getObjectByName(n);
+
+  it('has a per-body neck fit', () => {
+    expect(Object.keys(NECK)).toEqual(['Superhero_Male_FullBody', 'Superhero_Female_FullBody']);
+  });
+
+  it('cuts a non-empty head above the neck bone, on the female outfit skeleton', () => {
+    const base = assets.gltf['characters/Superhero_Female_FullBody.gltf'].scene.getObjectByName('Superhero_Female');
+    const { skinIndex, skinWeight, position } = base.geometry.attributes;
+    const rows = (a) => Array.from({ length: a.count }, (_, i) => [0, 1, 2, 3].map((c) => a.getComponent(i, c))).flat();
+    const names = base.skeleton.bones.map((b) => b.name);
+    const kept = headTriangles(rows(skinIndex), rows(skinWeight), base.geometry.index.array, names);
+    expect(kept.length).toBeGreaterThan(0);
+    const neck = new THREE.Vector3().setFromMatrixPosition(
+      base.skeleton.boneInverses[names.indexOf('neck_01')].clone().invert(),
+    );
+    const v = new THREE.Vector3();
+    const lowest = Math.min(...kept.map((i) => v.fromBufferAttribute(position, i).applyMatrix4(base.bindMatrix).y));
+    expect(lowest).toBeGreaterThan(neck.y - 0.05);
+
+    const c = makeCharacter(assets, look);
+    const skeleton = named(c, 'Female_Ranger_Legs').skeleton;
+    for (const name of ['head', 'Eyes', 'Hair_Long', 'Eyebrows_Female']) {
+      expect(named(c, name).skeleton.bones).toEqual(skeleton.bones);
+    }
+    expect(named(c, 'Female_Ranger_Head_Hood').visible).toBe(false);
+  });
+
+  it.each([
+    ['Superhero_Male_FullBody', 'Male_Ranger_Legs'],
+    ['Superhero_Female_FullBody', 'Female_Ranger_Legs'],
+  ])('adds a beard and hair colour for %s', (body, legs) => {
+    const c = makeCharacter(assets, {
+      district: 1,
+      body,
+      hair: body.includes('Female') ? 'Hair_Buns' : 'Hair_Buzzed',
+      beard: 'Hair_Beard',
+      hairColor: 0xc8a560,
+    });
+    expect(named(c, legs)).toBeDefined();
+    expect(named(c, 'Hair_Beard').material.color.getHex()).toBe(0xc8a560);
+  });
+
+  it('tints the female outfit per district', () => {
+    const tints = Array.from({ length: 12 }, (_, i) =>
+      named(makeCharacter(assets, { ...look, district: i + 1 }), 'Female_Ranger_Legs').material.color.getHex(),
+    );
+    expect(new Set(tints).size).toBe(12);
   });
 });

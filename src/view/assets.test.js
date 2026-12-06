@@ -50,11 +50,30 @@ describe('ASSETS', () => {
     expect(jointNames('characters/Superhero_Male_FullBody.gltf')).toContain('hand_r');
   });
 
-  it.each(['Hair_SimpleParted', 'Eyebrows_Regular'])('has every %s joint in the base skeleton', (name) => {
+  it.each([
+    'Hair_SimpleParted',
+    'Eyebrows_Regular',
+    'Eyebrows_Female',
+    'Hair_Beard',
+    'Hair_Buzzed',
+    'Hair_BuzzedFemale',
+    'Hair_Long',
+    'Hair_Buns',
+  ])('has every %s joint in both base skeletons', (name) => {
     const base = new Set(jointNames('characters/Superhero_Male_FullBody.gltf'));
+    const female = new Set(jointNames('characters/Superhero_Female_FullBody.gltf'));
+    expect(ASSETS).toContain(`characters/hair/${name}.gltf`);
     const joints = jointNames(`characters/hair/${name}.gltf`);
     expect(joints.length).toBeGreaterThan(0);
     expect(joints.filter((joint) => !base.has(joint))).toEqual([]);
+    expect(joints.filter((joint) => !female.has(joint))).toEqual([]);
+  });
+
+  it('has the female outfit joints in the female skeleton', () => {
+    const female = new Set(jointNames('characters/Superhero_Female_FullBody.gltf'));
+    expect(ASSETS).toContain('characters/Female_Ranger.gltf');
+    expect(jointNames('characters/Female_Ranger.gltf').filter((j) => !female.has(j))).toEqual([]);
+    expect(female.has('hand_r')).toBe(true);
   });
 });
 
