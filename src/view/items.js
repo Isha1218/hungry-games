@@ -79,6 +79,12 @@ export function makeItems(grid, items, assets) {
       mesh.position.set(x, heightAt(grid, x, z), z);
       mesh.quaternion.setFromUnitVectors(up, groundNormal(grid, x, z));
       mesh.rotateY(id * 2.4);
+      // Dropped items appear after the scene's shadow pass was set up.
+      mesh.traverse((o) => {
+        if (!o.isMesh) return;
+        o.castShadow = true;
+        o.receiveShadow = true;
+      });
       meshes.set(id, mesh);
       group.add(mesh);
     }
