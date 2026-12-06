@@ -7,6 +7,8 @@ import { makeState } from './sim/state.js';
 import { step } from './sim/step.js';
 import { STRINGS } from './sim/strings.js';
 import { makeHud, restartOnKey } from './ui/hud.js';
+import { makeLoading } from './ui/loading.js';
+import { loadAssets } from './view/assets.js';
 import { lockPointer, makeFollowCamera } from './view/camera.js';
 import { NoWebGL2, makeRenderer } from './view/renderer.js';
 import { makeScene } from './view/scene.js';
@@ -20,10 +22,18 @@ async function main() {
     renderer = makeRenderer(document.body);
   } catch (error) {
     if (!(error instanceof NoWebGL2)) throw error;
-    const message = document.createElement('p');
-    message.style.cssText = 'margin:40px;text-align:center;font:18px sans-serif;';
-    message.textContent = STRINGS.noRenderer;
-    document.body.appendChild(message);
+    makeLoading(document.body).fail(STRINGS.noRenderer);
+    return;
+  }
+
+  // The loop starts only after this, so the sim does not step while loading.
+  const loading = makeLoading(document.body);
+  let assets;
+  try {
+    assets = await loadAssets(loading.progress);
+  } catch (error) {
+    console.error(error);
+    loading.fail(`${STRINGS.loadFailed}: ${error.path}`);
     return;
   }
 
@@ -32,7 +42,8 @@ async function main() {
   const state = makeState(seed);
   const rng = makeRng(seed);
   const player = state.tributes[0];
-  const view = await makeScene(state, renderer);
+  const view = await makeScene(state, renderer, assets);
+  loading.done();
   const orbit = makeFollowCamera(view.camera, state.grid, player.yaw);
   lockPointer(view.canvas, orbit.look);
   const input = makeInput(window);

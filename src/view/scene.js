@@ -14,7 +14,8 @@ function shade(object, cast = true) {
 }
 
 // Builds the camera, arena and tribute figures, drawn by `renderer` from makeRenderer.
-export async function makeScene(state, renderer) {
+// `assets` is what loadAssets resolved to.
+export async function makeScene(state, renderer, assets) {
   const { grid } = state;
   const scene = new THREE.Scene();
   const sky = makeSky(scene, renderer);
