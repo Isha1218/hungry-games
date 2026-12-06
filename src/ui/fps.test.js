@@ -11,6 +11,12 @@ function container() {
 }
 
 describe('makeFps', () => {
+  it('is anchored bottom left', () => {
+    const c = container();
+    makeFps(c);
+    expect(c.children[0].style.cssText).toMatch(/left:\d+px;bottom:\d+px/);
+  });
+
   it('shows average and median frame rate', () => {
     const c = container();
     const fps = makeFps(c);

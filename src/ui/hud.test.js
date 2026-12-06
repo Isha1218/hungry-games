@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STRINGS } from '../sim/strings.js';
 import { useItem } from '../sim/items.js';
 import { makeState } from '../sim/state.js';
-import { makeHud, restartOnKey } from './hud.js';
+import { listOnTab, makeHud, restartOnKey } from './hud.js';
 
 // Just enough DOM for the HUD, so the tests need no browser.
 function makeNode() {
@@ -103,5 +103,40 @@ describe('restart key', () => {
     expect(press(false, { code: 'KeyR', repeat: true })).toEqual([]);
     expect(press(false, { code: 'KeyR', metaKey: true })).toEqual([]);
     expect(press(false, { code: 'KeyR', ctrlKey: true })).toEqual([]);
+  });
+});
+
+describe('day label and alive list', () => {
+  it('shows the day', () => {
+    const { hud, player, texts } = setup();
+    const state = makeState(42);
+    state.time = 310;
+    hud.update(player, state);
+    expect(texts()).toContain(`${STRINGS.day} 2`);
+  });
+
+  it('lists living tributes with swatches and hides the dead', () => {
+    const { hud, player, nodes } = setup();
+    const state = makeState(42);
+    state.tributes[3].alive = false;
+    hud.update(player, state);
+    const rows = nodes().filter((n) => n.style.cssText?.includes('align-items:center'));
+    expect(rows).toHaveLength(24);
+    expect(rows.filter((r) => r.style.display === 'none')).toHaveLength(1);
+    expect(nodes().filter((n) => n.className === 'swatch')).toHaveLength(24);
+    expect(nodes().map((n) => n.textContent)).toContain(`${state.tributes[0].name} · ${STRINGS.district} 1 · ${STRINGS.boy}`);
+  });
+
+  it('shows the list only while Tab is held', () => {
+    const { hud, nodes } = setup();
+    const handlers = {};
+    let prevented = 0;
+    listOnTab({ addEventListener: (n, f) => { handlers[n] = f; } }, hud);
+    const list = () => nodes().find((n) => n.style.cssText?.includes('top:60px'));
+    handlers.keydown({ code: 'Tab', preventDefault: () => prevented++ });
+    expect(list().style.display).toBe('block');
+    handlers.keyup({ code: 'Tab', preventDefault: () => prevented++ });
+    expect(list().style.display).toBe('none');
+    expect(prevented).toBe(2);
   });
 });
