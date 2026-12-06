@@ -1,7 +1,7 @@
 // DOM overlay: health and hunger bars, inventory slots, seed label and death overlay.
+import { COUNTDOWN_TIME } from '../sim/countdown.js';
 import { STRINGS } from '../sim/strings.js';
 
-const DEATH_TITLES = { starvation: STRINGS.starved };
 const PANEL = 'background:rgba(0,0,0,0.55);border-radius:4px;';
 
 // Adds the HUD to `container`. Call update(player) every frame.
@@ -35,23 +35,25 @@ export function makeHud(container, seed) {
     return el(slot, 'margin-top:6px;');
   });
 
-  const overlay = el(
-    root,
-    'position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(0,0,0,0.6);',
-  );
-  const deathTitle = el(overlay, 'font-size:40px;margin-bottom:12px;');
-  el(overlay, 'font-size:18px;', STRINGS.restart);
+  const cross = el(root, 'position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:rgba(255,255,255,0.8);');
+  cross.className = 'crosshair';
+  const count = el(root, 'position:absolute;top:18%;width:100%;text-align:center;font-size:72px;text-shadow:0 2px 6px #000;');
+  const alive = el(root, `position:absolute;top:12px;left:12px;padding:4px 8px;${PANEL}`);
 
   return {
-    update(player) {
+    // `state` is optional: it adds the countdown and the alive count.
+    update(player, state) {
       health.style.width = `${player.health}%`;
       hunger.style.width = `${player.hunger}%`;
       slots.forEach((slot, i) => {
         const item = player.inv[i];
         slot.textContent = item ? STRINGS[item.kind] : '';
+        slot.style.outline = player.equip === i && item ? '2px solid #ffd966' : 'none';
       });
-      overlay.style.display = player.alive ? 'none' : 'flex';
-      if (!player.alive) deathTitle.textContent = DEATH_TITLES[player.cause];
+      if (!state) return;
+      alive.textContent = `${STRINGS.alive}: ${state.tributes.filter((t) => t.alive).length}`;
+      if (state.phase === 'countdown') count.textContent = String(Math.ceil(state.countdown ?? 0));
+      else count.textContent = state.time < COUNTDOWN_TIME + 1 ? STRINGS.go : '';
     },
   };
 }
