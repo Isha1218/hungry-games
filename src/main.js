@@ -19,6 +19,7 @@ import { NoWebGL2, makeRenderer } from './view/renderer.js';
 import { makeScene } from './view/scene.js';
 
 const ASSET_SHARE = 0.9; // of the loading bar
+const FAR_BOT = 80; // m from the player beyond which a bot's animation pauses
 
 async function main() {
   document.body.style.margin = '0';
@@ -91,14 +92,16 @@ async function main() {
   const inWater = ({ pos }) => state.grid.terrain[cellAt(state.grid, pos.x, pos.z)] === TERRAIN.water;
 
   function draw(alpha, dt) {
-    // Until t8 builds all 24 characters, only the first few have figures.
+    const eye = view.figures[0].group.position;
     view.figures.forEach(({ group }, i) => {
       const t = state.tributes[i];
       group.position.lerpVectors(previous[i], t.pos, alpha);
       group.rotation.y = t.yaw;
+      // Bots far from the player skip their mixer update.
+      if (i > 0 && group.position.distanceTo(eye) > FAR_BOT) return;
       animators[i].update(t, inWater(t), dt);
     });
-    orbit.follow(view.figures[0].group.position);
+    orbit.follow(eye);
     view.render();
     hud.update(player, state);
     checkEnd();
