@@ -6,14 +6,34 @@ import { makeItems, makeStockpileMarker } from './items.js';
 
 const { grid, items } = makeState(42);
 
+const box = new THREE.Group().add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()));
+box.name = 'medical box';
+const assets = { gltf: { 'nature/medical_box/medical_box_1k.gltf': { scene: box } } };
+const spot = ({ x, z }) => new THREE.Vector3(x, heightAt(grid, x, z), z);
+
 describe('item view', () => {
   it('shows only the items still on the ground', () => {
-    const view = makeItems(grid, items);
+    const view = makeItems(grid, items, assets);
     expect(view.group.children).toHaveLength(items.length);
     view.sync(items.slice(1));
     expect(view.group.children).toHaveLength(items.length - 1);
-    const at = new THREE.Vector3(items[0].x, heightAt(grid, items[0].x, items[0].z) + 0.3, items[0].z);
-    expect(view.group.children.some((m) => m.position.equals(at))).toBe(false);
+    expect(view.group.children.some((m) => m.position.equals(spot(items[0])))).toBe(false);
+  });
+
+  it('shows medicine as the medical box and food as a ration pack on the ground', () => {
+    const view = makeItems(grid, items, assets);
+    items.forEach((item, i) => {
+      const model = view.group.children[i];
+      expect(model.position.equals(spot(item))).toBe(true);
+      expect(model.name === 'medical box').toBe(item.kind === 'medicine');
+      // Upright enough to lie on the slope, not tipped over.
+      expect(new THREE.Vector3(0, 1, 0).applyQuaternion(model.quaternion).y).toBeGreaterThan(0.7);
+    });
+    const packs = view.group.children.filter((_, i) => items[i].kind === 'food');
+    expect(new Set(packs.map((p) => p.geometry)).size).toBe(1);
+    const { min, max } = new THREE.Box3().setFromBufferAttribute(packs[0].geometry.attributes.position);
+    expect(min.y).toBeCloseTo(0, 2);
+    expect(max.x - min.x).toBeLessThan(0.6);
   });
 
   it('marks the stockpile with a ring and four posts, leaving the middle clear', () => {
