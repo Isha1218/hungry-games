@@ -1,4 +1,5 @@
 import { pickup, useItem } from './items.js';
+import { tickCountdown } from './countdown.js';
 import { moveTribute } from './movement.js';
 import { tickSurvival } from './survival.js';
 
@@ -13,6 +14,7 @@ export function step(state, intents, rng, dt) {
   const add = (event) => event && events.push(event);
   const intentOf = (t) => intents[t.id] ?? IDLE;
 
+  events.push(...tickCountdown(state, dt));
   for (const t of tributes) moveTribute(t, intentOf(t), grid, dt);
   for (const t of tributes) {
     const intent = intentOf(t);
