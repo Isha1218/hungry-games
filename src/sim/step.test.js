@@ -20,14 +20,15 @@ describe('step', () => {
   it.each([
     ['idle intents', intents()],
     ['no intents', {}],
-  ])('starves the player exactly once over 10000 steps with %s', (_, given) => {
+  ])('starves every tribute exactly once over 10000 steps with %s', (_, given) => {
     const state = makeState(1);
     const rng = makeRng(1);
     const events = [];
     for (let i = 0; i < 10000; i++) events.push(...step(state, given, rng, DT));
-    expect(events.filter((e) => e.type === 'death')).toEqual([
-      { type: 'death', id: 0, cause: 'starvation', source: null },
-    ]);
+    const deaths = events.filter((e) => e.type === 'death');
+    expect(deaths).toHaveLength(24);
+    expect(deaths.map((e) => e.id).sort((a, b) => a - b)).toEqual([...Array(24).keys()]);
+    expect(deaths.every((e) => e.cause === 'starvation' && e.source === null)).toBe(true);
     expect(state.time).toBeCloseTo(500);
   });
 
