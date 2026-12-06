@@ -4,6 +4,7 @@ import { makeDecor } from './decor.js';
 import { makeGrass } from './grass.js';
 import { makeItems, makeStockpileMarker } from './items.js';
 import { makePortraits } from './portraits.js';
+import { makeRollCall } from './rollcall.js';
 import { makePlatforms } from './platforms.js';
 import { makeSky } from './sky.js';
 import { makeTerrain } from './terrain.js';
@@ -89,6 +90,9 @@ export async function makeScene(state, renderer, assets, rng, looks) {
 
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
 
+  scene.add(camera);
+  const rollCall = makeRollCall(camera, portraits, state.tributes);
+
   const resize = () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
@@ -107,5 +111,5 @@ export async function makeScene(state, renderer, assets, rng, looks) {
     renderer.render(scene, camera);
   };
 
-  return { canvas: renderer.domElement, camera, items, figures, portraits, sync, render, setTime: sky.setTime };
+  return { canvas: renderer.domElement, camera, items, figures, portraits, rollCall, sync, render, setTime: sky.setTime };
 }

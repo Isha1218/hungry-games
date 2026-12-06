@@ -95,6 +95,8 @@ async function main() {
     for (const e of events) {
       if (e.type === 'attack') animators[e.id]?.attack(e.weapon);
       else if (e.type === 'death') audio.cannon();
+      // The roll call is skipped when the match ends in the same step.
+      else if (e.type === 'dusk' && state.winner === null) view.rollCall.start(e.fallen);
     }
     view.items.sync(state.items);
   });
@@ -114,6 +116,7 @@ async function main() {
     });
     view.sync(state);
     orbit.follow(eye);
+    view.rollCall.update(dt);
     view.setTime(clockAt(state.time).frac);
     view.render();
     hud.update(player, state);
