@@ -131,3 +131,92 @@ export function heightAt(grid, x, z) {
 export function isBlocked(grid, x, z) {
   return grid.tree[cellAt(grid, x, z)] === 1;
 }
+
+const NEIGHBOURS = [
+  [1, 0], [-1, 0], [0, 1], [0, -1],
+  [1, 1], [1, -1], [-1, 1], [-1, -1],
+];
+
+// A* over 8 neighbours that avoids tree cells. Returns cell-centre waypoints from the
+// first step to the cell holding `to`. Returns [] when unreachable, blocked, or already there.
+export function findPath(grid, from, to) {
+  const { size, cell, tree } = grid;
+  const at = (v) => clamp(Math.floor(v / cell), 0, size - 1);
+  const start = at(from.z) * size + at(from.x);
+  const goal = at(to.z) * size + at(to.x);
+  if (start === goal || tree[goal] === 1) return [];
+
+  const gx = goal % size;
+  const gz = (goal / size) | 0;
+  const h = (i) => {
+    const dx = Math.abs((i % size) - gx);
+    const dz = Math.abs(((i / size) | 0) - gz);
+    return Math.max(dx, dz) + (Math.SQRT2 - 1) * Math.min(dx, dz);
+  };
+
+  const g = new Float64Array(size * size).fill(Infinity);
+  const parent = new Int32Array(size * size).fill(-1);
+  const closed = new Uint8Array(size * size);
+  const heap = []; // [f, index], binary min-heap on f
+  const push = (item) => {
+    let i = heap.push(item) - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (heap[p][0] <= heap[i][0]) break;
+      [heap[p], heap[i]] = [heap[i], heap[p]];
+      i = p;
+    }
+  };
+  const pop = () => {
+    const top = heap[0];
+    const last = heap.pop();
+    if (heap.length) {
+      heap[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < heap.length && heap[l][0] < heap[m][0]) m = l;
+        if (r < heap.length && heap[r][0] < heap[m][0]) m = r;
+        if (m === i) break;
+        [heap[m], heap[i]] = [heap[i], heap[m]];
+        i = m;
+      }
+    }
+    return top;
+  };
+
+  g[start] = 0;
+  push([h(start), start]);
+  while (heap.length) {
+    const [, cur] = pop();
+    if (closed[cur]) continue;
+    closed[cur] = 1;
+    if (cur === goal) {
+      const path = [];
+      for (let i = goal; i !== start; i = parent[i]) {
+        path.push({ x: ((i % size) + 0.5) * cell, z: (((i / size) | 0) + 0.5) * cell });
+      }
+      return path.reverse();
+    }
+    const cx = cur % size;
+    const cz = (cur / size) | 0;
+    for (const [dx, dz] of NEIGHBOURS) {
+      const nx = cx + dx;
+      const nz = cz + dz;
+      if (nx < 0 || nz < 0 || nx >= size || nz >= size) continue;
+      const n = nz * size + nx;
+      if (closed[n] || tree[n] === 1) continue;
+      // No cutting corners past a tree.
+      if (dx && dz && (tree[cz * size + nx] === 1 || tree[nz * size + cx] === 1)) continue;
+      const cost = g[cur] + (dx && dz ? Math.SQRT2 : 1);
+      if (cost < g[n]) {
+        g[n] = cost;
+        parent[n] = cur;
+        push([cost + h(n), n]);
+      }
+    }
+  }
+  return [];
+}

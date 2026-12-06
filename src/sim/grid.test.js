@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TERRAIN, WATER_LEVEL, cellAt, heightAt, isBlocked, makeGrid } from './grid.js';
+import { TERRAIN, WATER_LEVEL, cellAt, findPath, heightAt, isBlocked, makeGrid } from './grid.js';
 import { makeRng } from './rng.js';
 
 const grid = (seed) => makeGrid(makeRng(seed));
@@ -114,5 +114,35 @@ describe('isBlocked', () => {
       const z = Math.floor(i / 128) * 2 + 1;
       expect(isBlocked(g, x, z)).toBe(t === 1);
     });
+  });
+});
+
+describe('findPath', () => {
+  const blank = () => ({
+    size: 128, cell: 2,
+    terrain: new Uint8Array(128 * 128), tree: new Uint8Array(128 * 128),
+    height: new Float32Array(129 * 129),
+  });
+
+  it('walks a straight line on open ground', () => {
+    const path = findPath(blank(), { x: 1, z: 1 }, { x: 9, z: 1 });
+    expect(path.length).toBe(4);
+    expect(path.at(-1)).toEqual({ x: 9, z: 1 });
+  });
+
+  it('goes around trees', () => {
+    const g = blank();
+    for (let cz = 0; cz < 10; cz++) g.tree[cz * 128 + 3] = 1;
+    const path = findPath(g, { x: 1, z: 1 }, { x: 9, z: 1 });
+    expect(path.length).toBeGreaterThan(4);
+    for (const p of path) expect(isBlocked(g, p.x, p.z)).toBe(false);
+  });
+
+  it('returns [] for unreachable or blocked targets', () => {
+    const g = blank();
+    for (let cz = 0; cz < 128; cz++) g.tree[cz * 128 + 3] = 1;
+    expect(findPath(g, { x: 1, z: 1 }, { x: 9, z: 1 })).toEqual([]);
+    expect(findPath(g, { x: 9, z: 1 }, { x: 7, z: 1 })).toEqual([]); // tree cell
+    expect(findPath(g, { x: 13, z: 1 }, { x: 9, z: 1 }).length).toBe(2);
   });
 });
