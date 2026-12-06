@@ -9,6 +9,7 @@ import { makeState } from './sim/state.js';
 import { step } from './sim/step.js';
 import { STRINGS } from './sim/strings.js';
 import { makeFps } from './ui/fps.js';
+import { showEnd } from './ui/end.js';
 import { makeHud, restartOnKey } from './ui/hud.js';
 import { makeLoading } from './ui/loading.js';
 import { makeAnimator } from './view/animation.js';
@@ -57,7 +58,23 @@ async function main() {
   lockPointer(view.canvas, orbit.look);
   const input = makeInput(window);
   const hud = makeHud(document.body, seed);
-  restartOnKey(window, player, location);
+  let ended = false;
+  const checkEnd = () => {
+    if (ended || (player.alive && state.winner !== 0)) return;
+    ended = true;
+    const living = state.tributes.filter((t) => t.alive).length;
+    const killer = player.cause && player.cause !== 'starvation' && player.cause !== 'platform' ? state.tributes[player.lastHitBy] : null;
+    showEnd(document.body, {
+      won: player.alive,
+      cause: player.cause,
+      killerDistrict: killer?.district ?? null,
+      place: player.alive ? 1 : living + 1,
+      kills: player.kills,
+      time: state.time,
+    });
+  };
+  // R restarts once the match is over, win or lose.
+  restartOnKey(window, { get alive() { return !ended; } }, location);
 
   // Positions before the latest step, for blending.
   let previous = state.tributes.map((t) => ({ ...t.pos }));
@@ -87,7 +104,8 @@ async function main() {
     view.sync(state);
     orbit.follow(eye);
     view.render();
-    hud.update(player);
+    hud.update(player, state);
+    checkEnd();
   }
 
   const fps = new URLSearchParams(location.search).has('fps') ? makeFps(document.body) : null;
