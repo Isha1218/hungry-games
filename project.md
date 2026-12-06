@@ -3,14 +3,14 @@
 ## Overview
 Single-player 3D battle royale in the browser. You and 23 AI tributes fight in an arena until one survives. Gamemakers (not a shrinking zone) add mutts, fires and other dangers. Built with agentflow.
 
-Playable now (m3): 24 tributes start on ring platforms in a seeded, semi-realistic arena. After a 10 s countdown (stepping off early kills you) you and 23 placeholder bots fight with fists, knife, spear and bow until one is left. Win and lose screens show. Smarter AI, trust and Gamemakers come in later milestones.
+Playable now (m4): 24 tributes (a boy and a girl per district, each district with its own outfit colour) start on ring platforms in a seeded, semi-realistic arena. After a 10 s countdown (stepping off early kills you) you and 23 AI tributes scavenge, eat, hide, flee and fight with fists, knife, spear and bow until one is left. A 300 s day/night clock darkens the sky at dusk, each death fires a cannon, and a roll call shows the day's fallen. Hold Tab for the alive list. Win and lose screens show. Trust and Gamemakers come in later milestones.
 
 ## Tech Stack
 Three.js for rendering, ez-tree for pines, Vite for dev and build, Vitest for game-logic tests. Plain JavaScript (ES modules).
 
 ## Architecture
 A pure simulation steps 20 times a second; the view and HUD only read its state and events.
-- `src/sim/` never imports `three` or touches the DOM. `step(state, intents, rng, dt)` runs countdown, movement, items, attacks, arrows, survival, drops and the win check, and returns events. Bots are driven by `main.js`, not `step`.
+- `src/sim/` never imports `three` or touches the DOM. `step(state, intents, rng, dt)` runs countdown, movement, items, attacks, arrows, survival, drops and the win check, and returns events. AI intents come from `sim/ai.js` via `main.js`, not `step`; `step` also ticks the day/night clock.
 - Intents are keyed by tribute id, so later AI tributes follow the player's rules.
 - World x and z run from 0 to 256 m (128×128 cells of 2 m).
 - All UI words live in `sim/strings.js`.
@@ -30,6 +30,13 @@ A pure simulation steps 20 times a second; the view and HUD only read its state 
 | src/sim/countdown.js | 10 s countdown, step-off death |
 | src/sim/combat.js | weapons, melee, arrows, damage, kill credit |
 | src/sim/ai.js | AI tributes: perceive, score actions, intents |
+| src/sim/clock.js | 300 s day, dusk and dawn events, fallen list |
+| src/sim/names.js | boy and girl name lists |
+| src/sim/match.js, headless.test.js | headless match runner; 50-seed AI match test |
+| src/palette.js | 12 district outfit colours |
+| src/view/portraits.js | renders each head once to a canvas |
+| src/view/rollcall.js | dusk sky panels for the fallen |
+| src/ui/audio.js | synthesized cannon boom |
 | src/sim/survival.js | hunger, starvation, death |
 | src/sim/strings.js | UI words |
 | src/view/renderer.js | WebGLRenderer (needs WebGL 2), ACES tone mapping |
@@ -57,5 +64,5 @@ A pure simulation steps 20 times a second; the view and HUD only read its state 
 
 ## How to Run
 - `npm install`, then `npm run dev` and open the printed URL (add `?seed=42` for a fixed map, `&fps` for a frame-rate overlay)
-- WASD move, Shift sprint, Space jump, click then mouse to look, E pick up, 1–4 use or equip, left click attack, R restart after the match ends
+- WASD move, hold Tab for the alive list, Shift sprint, Space jump, click then mouse to look, E pick up, 1–4 use or equip, left click attack, R restart after the match ends
 - `npm test` runs the tests; `npm run build` builds
