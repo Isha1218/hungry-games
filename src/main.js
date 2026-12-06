@@ -42,7 +42,7 @@ async function main() {
   const state = makeState(seed);
   const rng = makeRng(seed);
   const player = state.tributes[0];
-  const view = await makeScene(state, renderer, assets);
+  const view = await makeScene(state, renderer, assets, seed);
   loading.done();
   const orbit = makeFollowCamera(view.camera, state.grid, player.yaw);
   lockPointer(view.canvas, orbit.look);

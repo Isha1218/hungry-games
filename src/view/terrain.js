@@ -21,8 +21,6 @@ const GROUND = {
 // The ambientCG sets, in the order of the splat weights.
 const LAYERS = ['Grass004', 'Ground037', 'Rock030'];
 
-const TUFTS_PER_CELL = 4;
-
 // The indices of the cells that share corner (ix, iz): four, or fewer at the arena edge.
 function cellsAround({ size }, ix, iz) {
   const cells = [];
@@ -187,19 +185,4 @@ export function makeTrees(grid) {
     standing(grid, new THREE.CylinderGeometry(0.2, 0.3, 2, 5), 0x6b4a2b, spots, 1),
     standing(grid, new THREE.ConeGeometry(1.3, 3.5, 6), 0x2a5225, spots, 3.5),
   );
-}
-
-export function makeGrass(grid) {
-  const spots = [];
-  for (const [x, z] of cellsWhere(grid, (i) => grid.terrain[i] === TERRAIN.grass)) {
-    for (let n = 0; n < TUFTS_PER_CELL; n++) {
-      // Two by two in the cell, nudged so the rows are less obvious.
-      const nudge = ((x * 7 + z * 13 + n * 5) % 11) / 22 - 0.25;
-      spots.push([
-        x + grid.cell * (0.25 + 0.5 * (n % 2)) + nudge,
-        z + grid.cell * (0.25 + 0.5 * Math.floor(n / 2)) - nudge,
-      ]);
-    }
-  }
-  return standing(grid, new THREE.ConeGeometry(0.2, 1, 3), 0x86b82e, spots, 0.5);
 }
