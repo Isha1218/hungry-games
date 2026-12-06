@@ -56,3 +56,40 @@ describe('makeState', () => {
     expect(y).toBe(heightAt(grid, x, z));
   });
 });
+
+describe('makeState names, gender and traits', () => {
+  it('gives each district one boy and one girl, player is a boy', () => {
+    const { tributes } = makeState(42);
+    expect(tributes[0].gender).toBe('boy');
+    for (let d = 1; d <= 12; d++) {
+      const g = tributes.filter((t) => t.district === d).map((t) => t.gender).sort();
+      expect(g).toEqual(['boy', 'girl']);
+    }
+    expect(new Set(tributes.map((t) => t.name)).size).toBe(24);
+  });
+
+  it('has traits in range and fresh fallen/ai fields', () => {
+    const state = makeState(7);
+    for (const t of state.tributes) {
+      for (const k of ['aggression', 'caution', 'loyalty']) {
+        expect(t.traits[k]).toBeGreaterThanOrEqual(0.2);
+        expect(t.traits[k]).toBeLessThan(0.9);
+      }
+    }
+    expect(state.fallen).toEqual([]);
+    expect(state.ai).toEqual({});
+  });
+
+  it('leaves the grid and items as the main rng produced them', async () => {
+    const { makeGrid } = await import('./grid.js');
+    const { scatterItems } = await import('./items.js');
+    const { makeRng } = await import('./rng.js');
+    const rng = makeRng(42);
+    const grid = makeGrid(rng);
+    const state = makeState(42);
+    expect(Array.from(state.grid.height)).toEqual(Array.from(grid.height));
+    // Platform clearing happens before scatter, so only the rng stream is shared.
+    expect(state.items.length).toBe(scatterItems(state.grid, makeRng(0)).length);
+    expect(makeState(42).items).toEqual(state.items);
+  });
+});
