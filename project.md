@@ -36,6 +36,7 @@ A pure simulation steps 20 times a second; the view and HUD only read its state 
 | src/view/terrain.js | textured ground with splat blending and lake bed |
 | src/view/trees.js | instanced ez-tree pines with near and far LODs |
 | src/view/grass.js | swaying instanced grass clumps in 32 m chunks, hidden beyond 70 m |
+| src/view/decor.js | boulders and logs at tree bases, ferns in forest, culled by chunk |
 | src/view/water.js | rippling water surface that reflects the sky |
 | src/view/items.js | item models (medical box, ration pack) and the stockpile marker |
 | src/view/character.js | tribute model: district-tinted ranger with a head cut from the base body, hair and brows |

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { makeCharacter } from './character.js';
+import { makeDecor } from './decor.js';
 import { makeGrass } from './grass.js';
 import { makeItems, makeStockpileMarker } from './items.js';
 import { makeSky } from './sky.js';
@@ -29,10 +30,12 @@ export async function makeScene(state, renderer, assets, rng) {
   const { makeForest } = await treesModule;
   // Sets its own shadow flags, since only near pines cast them.
   const forest = makeForest(grid, assets, rng);
+  const decor = await makeDecor(grid, assets, rng);
   const items = makeItems(grid, state.items, assets);
   scene.add(
     shade(makeTerrain(grid, assets.textures), false),
     forest.group,
+    decor.group,
     ...[makeStockpileMarker(grid), items.group].map((o) => shade(o)),
   );
 
@@ -63,6 +66,7 @@ export async function makeScene(state, renderer, assets, rng) {
     const time = performance.now() / 1000;
     forest.update(camera.position);
     grass.update(camera.position, time);
+    decor.update(camera.position);
     water.update(time);
     renderer.render(scene, camera);
   };
