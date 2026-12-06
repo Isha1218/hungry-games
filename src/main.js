@@ -2,16 +2,20 @@
 import * as THREE from 'three';
 import { makeInput } from './input.js';
 import { makeFixedStep } from './loop.js';
+import { TERRAIN, cellAt } from './sim/grid.js';
 import { makeRng } from './sim/rng.js';
 import { makeState } from './sim/state.js';
 import { step } from './sim/step.js';
 import { STRINGS } from './sim/strings.js';
 import { makeHud, restartOnKey } from './ui/hud.js';
 import { makeLoading } from './ui/loading.js';
+import { makeAnimator } from './view/animation.js';
 import { loadAssets } from './view/assets.js';
 import { lockPointer, makeFollowCamera } from './view/camera.js';
 import { NoWebGL2, makeRenderer } from './view/renderer.js';
 import { makeScene } from './view/scene.js';
+
+const ASSET_SHARE = 0.9; // of the loading bar
 
 async function main() {
   document.body.style.margin = '0';
@@ -30,7 +34,8 @@ async function main() {
   const loading = makeLoading(document.body);
   let assets;
   try {
-    assets = await loadAssets(loading.progress);
+    // The rest of the bar is for building the scene, including growing the trees.
+    assets = await loadAssets((f) => loading.progress(f * ASSET_SHARE));
   } catch (error) {
     console.error(error);
     loading.fail(`${STRINGS.loadFailed}: ${error.path}`);
@@ -42,7 +47,8 @@ async function main() {
   const state = makeState(seed);
   const rng = makeRng(seed);
   const player = state.tributes[0];
-  const view = await makeScene(state, renderer, assets, seed);
+  // Decoration has its own sequence, so the sim's stays untouched.
+  const view = await makeScene(state, renderer, assets, makeRng(`${seed}:view`));
   loading.done();
   const orbit = makeFollowCamera(view.camera, state.grid, player.yaw);
   lockPointer(view.canvas, orbit.look);
@@ -58,17 +64,15 @@ async function main() {
     view.items.sync(state.items);
   });
 
-  // Only the idle clip plays for now.
-  for (const { mixer, clips } of view.figures) {
-    mixer.clipAction(THREE.AnimationClip.findByName(clips, 'Idle_Loop')).play();
-  }
+  const animators = view.figures.map(makeAnimator);
+  const inWater = ({ pos }) => state.grid.terrain[cellAt(state.grid, pos.x, pos.z)] === TERRAIN.water;
 
   function draw(alpha, dt) {
     state.tributes.forEach((t, i) => {
-      const { group, mixer } = view.figures[i];
+      const { group } = view.figures[i];
       group.position.lerpVectors(previous[i], t.pos, alpha);
       group.rotation.y = t.yaw;
-      mixer.update(dt);
+      animators[i].update(t, inWater(t), dt);
     });
     orbit.follow(view.figures[0].group.position);
     view.render();

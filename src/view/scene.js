@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { makeRng } from '../sim/rng.js';
 import { makeCharacter } from './character.js';
 import { makeGrass } from './grass.js';
 import { makeItems, makeStockpileMarker } from './items.js';
 import { makeSky } from './sky.js';
-import { makeTerrain, makeTrees } from './terrain.js';
+import { makeTerrain } from './terrain.js';
 import { makeWater } from './water.js';
+
+// ez-tree is large, so it downloads behind the loading screen instead of delaying it.
+const treesModule = import('./trees.js');
 
 // Lets every mesh under `object` receive shadows, and cast them unless `cast` is false.
 function shade(object, cast = true) {
@@ -18,20 +20,24 @@ function shade(object, cast = true) {
 }
 
 // Builds the camera, arena and tribute characters, drawn by `renderer` from makeRenderer.
-// `assets` is what loadAssets resolved to. `seed` places the decor.
-export async function makeScene(state, renderer, assets, seed) {
+// `assets` is what loadAssets resolved to, and `rng` places the decoration.
+export async function makeScene(state, renderer, assets, rng) {
   const { grid } = state;
   const scene = new THREE.Scene();
   const sky = makeSky(scene, renderer);
 
+  const { makeForest } = await treesModule;
+  // Sets its own shadow flags, since only near pines cast them.
+  const forest = makeForest(grid, assets, rng);
   const items = makeItems(grid, state.items, assets);
   scene.add(
     shade(makeTerrain(grid, assets.textures), false),
-    ...[makeTrees(grid), makeStockpileMarker(grid), items.group].map((o) => shade(o)),
+    forest.group,
+    ...[makeStockpileMarker(grid), items.group].map((o) => shade(o)),
   );
 
-  // The view has its own rng, so the sim's sequence stays untouched.
-  const grass = makeGrass(grid, assets, makeRng(`${seed}:view`));
+  // Uses the view rng, so the sim's sequence stays untouched.
+  const grass = makeGrass(grid, assets, rng);
   // Grass casts no shadows: it is too much geometry to draw twice.
   scene.add(shade(grass.group, false));
 
@@ -55,6 +61,7 @@ export async function makeScene(state, renderer, assets, seed) {
   const render = () => {
     sky.follow(figures[0].group.position);
     const time = performance.now() / 1000;
+    forest.update(camera.position);
     grass.update(camera.position, time);
     water.update(time);
     renderer.render(scene, camera);

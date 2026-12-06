@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { TERRAIN, heightAt } from '../sim/grid.js';
 import { makeState } from '../sim/state.js';
 import { ASSETS } from './assets.js';
-import { bedHeights, makeTerrain, makeTrees, splatWeights } from './terrain.js';
+import { bedHeights, makeTerrain, splatWeights } from './terrain.js';
 
 const { grid } = makeState(42);
 const count = (values, wanted) => values.filter((v) => v === wanted).length;
@@ -121,8 +121,3 @@ describe('terrain mesh', () => {
   });
 });
 
-describe('tree view', () => {
-  it('draws each tree', () => {
-    for (const part of makeTrees(grid).children) expect(part.count).toBe(count(grid.tree, 1));
-  });
-});

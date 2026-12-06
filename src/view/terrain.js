@@ -157,32 +157,3 @@ export function makeTerrain(grid, textures) {
   geometry.computeVertexNormals();
   return new THREE.Mesh(geometry, splatMaterial(textures));
 }
-
-// One instance of `geometry` standing on the ground at each [x, z], raised by `lift`.
-function standing(grid, geometry, color, spots, lift) {
-  const material = new THREE.MeshLambertMaterial({ color, flatShading: true });
-  const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
-  const matrix = new THREE.Matrix4();
-  spots.forEach(([x, z], i) => {
-    mesh.setMatrixAt(i, matrix.makeTranslation(x, heightAt(grid, x, z) + lift, z));
-  });
-  return mesh;
-}
-
-function cellsWhere(grid, test) {
-  const { size, cell } = grid;
-  const cells = [];
-  for (let i = 0; i < size * size; i++) {
-    if (test(i)) cells.push([(i % size) * cell, Math.floor(i / size) * cell]);
-  }
-  return cells;
-}
-
-export function makeTrees(grid) {
-  const half = grid.cell / 2;
-  const spots = cellsWhere(grid, (i) => grid.tree[i] === 1).map(([x, z]) => [x + half, z + half]);
-  return new THREE.Group().add(
-    standing(grid, new THREE.CylinderGeometry(0.2, 0.3, 2, 5), 0x6b4a2b, spots, 1),
-    standing(grid, new THREE.ConeGeometry(1.3, 3.5, 6), 0x2a5225, spots, 3.5),
-  );
-}
