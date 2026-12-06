@@ -29,7 +29,8 @@ A pure simulation steps 20 times a second; the view and HUD only read its state 
 | src/sim/items.js | item placement, pickup, use |
 | src/sim/survival.js | hunger, starvation, death |
 | src/sim/strings.js | UI words |
-| src/view/scene.js | Three.js renderer and scene |
+| src/view/renderer.js | WebGLRenderer (needs WebGL 2), ACES tone mapping |
+| src/view/scene.js | Three.js scene and camera |
 | src/view/terrain.js | arena, tree, grass, item and stockpile meshes |
 | src/view/figure.js | jointed tribute figure |
 | src/view/camera.js | follow camera and pointer lock |
