@@ -17,6 +17,10 @@ const GROUND = {
   [TERRAIN.forest]: [0.2, 0.8],
   [TERRAIN.water]: [0, 1],
   [TERRAIN.grass]: [1, 0],
+  // Placeholders until the zone terrain lands (t10).
+  [TERRAIN.shallow]: [0, 1],
+  [TERRAIN.ice]: [1, 0],
+  [TERRAIN.bridge]: [0.2, 0.8],
 };
 // The ambientCG sets, in the order of the splat weights.
 const LAYERS = ['Grass004', 'Ground037', 'Rock030'];

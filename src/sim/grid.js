@@ -1,3 +1,5 @@
+import { makeRng } from './rng.js';
+
 // A square of size×size cells. Cell (cx, cz) is at index cz*size+cx; corner
 // (ix, iz) of the height field is at iz*(size+1)+ix. World x and z are in meters.
 export const TERRAIN = { open: 0, forest: 1, water: 2, grass: 3, shallow: 4, ice: 5, bridge: 6 };
@@ -25,6 +27,7 @@ const BLEND = 14; // corners over which the flat center eases into the hills
 const MEADOW_RADIUS = 45; // m
 const SECTOR_ORDER = [ZONE.pine, ZONE.snow, ZONE.ruins, ZONE.desert, ZONE.marsh];
 const BORDER_NOISE = (12 * Math.PI) / 180;
+const CANYON_DEPTH = 8;
 const GULLY_DEPTH = 0.45; // share of height a gully can remove
 
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -116,9 +119,179 @@ function makeZones(rng) {
   return zone;
 }
 
+
+const TAU = Math.PI * 2;
+const RIVER_HALF = 2; // cells: 8 m wide
+const PINCH_HALF = 1.5; // the narrow point under the log
+const FORD_LEN = 4; // cells: 8 m
+
+// Features are planned on a sub-rng and carved into the heights before terrain is
+// assigned. `over[i]` holds terrain+1 to force a cell's terrain, `blk[i]` forces a block,
+// and `band[i]` marks cells flattened to water level by the river.
+function carveFeatures(height, zone, r) {
+  const over = new Uint8Array(SIZE * SIZE);
+  const blk = new Uint8Array(SIZE * SIZE);
+  const band = new Uint8Array(SIZE * SIZE);
+  const taken = new Uint8Array(SIZE * SIZE);
+  const info = {};
+
+  // River: runs edge to edge along one axis, at least 70 m from the centre.
+  const alongX = r() < 0.5;
+  const side = r() < 0.5 ? -1 : 1;
+  const base = 46 + r() * 10;
+  const ph0 = r() * TAU;
+  const ph1 = r() * TAU;
+  const centre = (u) =>
+    MID + side * Math.max(40, base + 4 * Math.sin((u * TAU) / 90 + ph0) + 3 * Math.sin((u * TAU) / 47 + ph1));
+  const fordStarts = [20 + r() * 50, 100 + r() * 50, 180 + r() * 46].map(Math.floor);
+  const bridge = 78 + Math.floor(r() * 16);
+  const at = (u, v) => (alongX ? v * SIZE + u : u * SIZE + v);
+  const cat = (u, v) => (alongX ? v * CORNERS + u : u * CORNERS + v);
+
+  for (let u = 0; u < SIZE; u++) {
+    const c = centre(u + 0.5);
+    const hw = Math.abs(u - bridge) <= 3 ? PINCH_HALF : RIVER_HALF;
+    const ford = fordStarts.some((f) => u >= f && u < f + FORD_LEN);
+    for (let v = 0; v < SIZE; v++) {
+      const dv = Math.abs(v + 0.5 - c);
+      if (dv <= 8) taken[at(u, v)] = 1;
+      if (dv <= 4.5) band[at(u, v)] = 1;
+      if (dv <= hw) {
+        over[at(u, v)] = (ford ? TERRAIN.shallow : u === bridge ? TERRAIN.bridge : TERRAIN.water) + 1;
+      }
+    }
+  }
+  for (let iu = 0; iu < CORNERS; iu++) {
+    const c = centre(iu);
+    for (let iv = 0; iv < CORNERS; iv++) {
+      const d = Math.abs(iv - c);
+      const k = cat(iu, iv);
+      if (d <= 3.5) height[k] = WATER_LEVEL;
+      else if (d < 7) height[k] *= smooth((d - 3.5) / 3.5);
+    }
+  }
+  info.river = { alongX, bridge, fordStarts };
+
+  const free = (x0, z0, x1, z1) => {
+    for (let z = z0; z <= z1; z++) {
+      for (let x = x0; x <= x1; x++) {
+        if (x < 0 || z < 0 || x >= SIZE || z >= SIZE) return false;
+        if (taken[z * SIZE + x]) return false;
+      }
+    }
+    return true;
+  };
+  const inZone = (x0, z0, x1, z1, id) => {
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (zone[z * SIZE + x] !== id) return false;
+    return true;
+  };
+  const claim = (x0, z0, x1, z1) => {
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) taken[z * SIZE + x] = 1;
+  };
+  // A random square of cells (half-size m) fully in one zone and clear of other features.
+  const findSquare = (zoneId, m, tries = 4000) => {
+    for (let n = 0; n < tries; n++) {
+      const cx = m + Math.floor(r() * (SIZE - 2 * m));
+      const cz = m + Math.floor(r() * (SIZE - 2 * m));
+      if (free(cx - m, cz - m, cx + m, cz + m) && inZone(cx - m, cz - m, cx + m, cz + m, zoneId)) {
+        claim(cx - m, cz - m, cx + m, cz + m);
+        return { cx, cz };
+      }
+    }
+    return null;
+  };
+
+  // Canyon: 16 m wide, 60-80 m long, sunk 8 m, in the desert. Its walls are steep
+  // slopes; t3 adds the rock props.
+  const alongC = r() < 0.5;
+  const len = 30 + Math.floor(r() * 11);
+  const wid = 8;
+  const M = 8;
+  for (let n = 0; n < 4000; n++) {
+    const w = alongC ? len : wid;
+    const h = alongC ? wid : len;
+    const x0 = M + Math.floor(r() * (SIZE - w - 2 * M));
+    const z0 = M + Math.floor(r() * (SIZE - h - 2 * M));
+    if (!free(x0 - M, z0 - M, x0 + w + M, z0 + h + M)) continue;
+    if (!inZone(x0 - M, z0 - M, x0 + w + M, z0 + h + M, ZONE.desert)) continue;
+    claim(x0 - M, z0 - M, x0 + w + M, z0 + h + M);
+    const a0 = alongC ? x0 : z0;
+    const b0 = alongC ? z0 : x0;
+    const a1 = a0 + len;
+    const b1 = b0 + wid;
+    const cl = (a, b) => (alongC ? b * CORNERS + a : a * CORNERS + b);
+    for (let ia = a0 - 6; ia <= a1 + 6; ia++) {
+      for (let ib = b0 - 4; ib <= b1 + 4; ib++) {
+        const da = Math.max(0, a0 - ia, ia - a1);
+        const dc = Math.max(0, b0 - ib, ib - b1);
+        if (da >= 6 || dc >= 4) continue;
+        const k = cl(ia, ib);
+        const orig = height[k];
+        const rim = Math.max(orig, CANYON_DEPTH + 0.5);
+        const wall = dc <= 1 ? lerp(0.5, rim, dc) : lerp(rim, orig, smooth((dc - 1) / 3));
+        height[k] = lerp(wall, orig, smooth(da / 6));
+      }
+    }
+    for (let a = a0; a < a1; a++) {
+      for (let b = b0 - 1; b <= b1; b++) {
+        over[alongC ? b * SIZE + a : a * SIZE + b] = TERRAIN.open + 1;
+      }
+    }
+    info.canyon = { alongX: alongC, a0, a1, b0, b1 };
+    break;
+  }
+
+  // Oasis: a 16 m pond ringed with grass, in the desert.
+  const oasis = findSquare(ZONE.desert, 10);
+  if (oasis) {
+    const px = oasis.cx + 0.5;
+    const pz = oasis.cz + 0.5;
+    for (let iz = oasis.cz - 10; iz <= oasis.cz + 11; iz++) {
+      for (let ix = oasis.cx - 10; ix <= oasis.cx + 11; ix++) {
+        const d = Math.hypot(ix - px, iz - pz);
+        const k = iz * CORNERS + ix;
+        if (d <= 4.8) height[k] = WATER_LEVEL;
+        else if (d < 8) height[k] *= smooth((d - 4.8) / 3.2);
+      }
+    }
+    for (let z = oasis.cz - 8; z <= oasis.cz + 8; z++) {
+      for (let x = oasis.cx - 8; x <= oasis.cx + 8; x++) {
+        const d = Math.hypot(x + 0.5 - px, z + 0.5 - pz);
+        if (d <= 4) over[z * SIZE + x] = TERRAIN.water + 1;
+        else if (d <= 6.5) over[z * SIZE + x] = TERRAIN.grass + 1;
+      }
+    }
+    info.oasis = { x: oasis.cx, z: oasis.cz };
+  }
+
+  // Frozen pond: about 20 m across, flat ice you can walk on, in the snow.
+  const pond = findSquare(ZONE.snow, 10);
+  if (pond) {
+    const px = pond.cx + 0.5;
+    const pz = pond.cz + 0.5;
+    const level = Math.max(height[pond.cz * CORNERS + pond.cx], 0.5);
+    for (let iz = pond.cz - 10; iz <= pond.cz + 11; iz++) {
+      for (let ix = pond.cx - 10; ix <= pond.cx + 11; ix++) {
+        const d = Math.hypot(ix - px, iz - pz);
+        const k = iz * CORNERS + ix;
+        if (d <= 5.8) height[k] = level;
+        else if (d < 9) height[k] = lerp(level, height[k], smooth((d - 5.8) / 3.2));
+      }
+    }
+    for (let z = pond.cz - 9; z <= pond.cz + 9; z++) {
+      for (let x = pond.cx - 9; x <= pond.cx + 9; x++) {
+        if (Math.hypot(x + 0.5 - px, z + 0.5 - pz) <= 5) over[z * SIZE + x] = TERRAIN.ice + 1;
+      }
+    }
+    info.pond = { x: pond.cx, z: pond.cz };
+  }
+  return { over, blk, band, info };
+}
+
 export function makeGrid(rng) {
   const height = makeHeights(rng);
   const zone = makeZones(rng);
+  const features = carveFeatures(height, zone, makeRng(Math.floor(rng() * 4294967296)));
   const terrain = new Uint8Array(SIZE * SIZE); // all open
   const tree = new Uint8Array(SIZE * SIZE);
 
@@ -159,7 +332,17 @@ export function makeGrid(rng) {
       }
     }
   }
+  // Features win over everything else. Flattened non-river cells in the river band dry out.
+  for (let i = 0; i < SIZE * SIZE; i++) {
+    if (features.over[i]) {
+      terrain[i] = features.over[i] - 1;
+      tree[i] = features.blk[i];
+    } else if (features.band[i] && terrain[i] === TERRAIN.water) {
+      terrain[i] = TERRAIN.open;
+    }
+  }
   return {
+    features: features.info,
     size: SIZE, cell: CELL, terrain, tree, height, zone,
     prop: new Uint8Array(SIZE * SIZE),
     cover: new Uint8Array(SIZE * SIZE),
