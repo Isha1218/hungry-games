@@ -26,5 +26,15 @@ export const STRINGS = {
   restart: 'Press R to restart',
   loading: 'Loading',
   loadFailed: 'Could not load',
+  day: 'Day',
+  district: 'District',
+  fallen: 'Fallen',
+  killedByName: 'Killed by',
+  boy: 'boy',
+  girl: 'girl',
+  districtColours: [
+    'Crimson', 'Orange', 'Gold', 'Lime', 'Pine', 'Teal',
+    'Sky', 'Navy', 'Violet', 'Pink', 'Umber', 'Snow',
+  ],
   noRenderer: 'This game needs WebGL 2. Try a newer browser or turn on hardware acceleration.',
 };

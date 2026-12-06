@@ -2,6 +2,7 @@
 // plus separate hair and eyebrows.
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
+import { districtColour } from '../palette.js';
 
 const OUTFIT = 'characters/Male_Ranger.gltf';
 const ANIMATIONS = 'animations/UAL1_Standard.glb';
@@ -9,7 +10,7 @@ const HEAD_BONES = ['Head', 'neck_01'];
 const HEAD_WEIGHT = 0.5;
 // Dark brown, multiplied over the grey hair textures.
 const HAIR_COLOR = 0x4a3020;
-const TINT = 0.5; // how far the outfit colour moves toward the district hue
+const GREY_GAIN = 1.5; // the greyscale outfit texture is dark, so it is brightened before tinting
 // The base neck is wider than the ranger's collar, so its lower part is drawn in around an
 // upright axis. Metres in the bind pose, fitted by eye to these two models.
 const NECK = { scale: 0.8, axisZ: -0.01, top: 1.65, full: 1.6, back: 0, front: 0.05 };
@@ -99,13 +100,23 @@ export function makeCharacter(
   const meshes = [];
   model.traverse((o) => o.isSkinnedMesh && meshes.push(o));
 
-  const hue = new THREE.Color().setHSL((district - 1) / 12, 0.65, 0.5);
   let outfit;
   for (const mesh of meshes) {
     if (mesh.material.name !== 'MI_Ranger') continue;
     if (!outfit) {
       outfit = mesh.material.clone();
-      outfit.color.lerp(hue, TINT);
+      outfit.color.set(districtColour(district));
+      outfit.onBeforeCompile = (shader) => {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <map_fragment>',
+          `#ifdef USE_MAP
+            vec4 sampledDiffuseColor = texture2D( map, vMapUv );
+            diffuseColor.rgb *= dot( sampledDiffuseColor.rgb, vec3( 0.299, 0.587, 0.114 ) ) * ${GREY_GAIN.toFixed(1)};
+            diffuseColor.a *= sampledDiffuseColor.a;
+          #endif`,
+        );
+      };
+      outfit.customProgramCacheKey = () => 'outfit-grey-tint';
     }
     mesh.material = outfit;
   }
