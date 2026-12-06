@@ -16,8 +16,29 @@ describe('input', () => {
   it('is idle with no keys', () => {
     const { input } = setup();
     expect(input.intent(1)).toEqual({
-      move: { x: 0, z: 0 }, sprint: false, jump: false, pickup: false, use: null,
+      move: { x: 0, z: 0 }, sprint: false, jump: false, pickup: false, use: null, attack: false, aim: 1,
     });
+  });
+
+  it('attacks on left click only while locked, and aims at the yaw', () => {
+    const target = new EventTarget();
+    let locked = false;
+    const input = makeInput(target, () => locked);
+    const send = (type, button) => target.dispatchEvent(Object.assign(new Event(type), { button }));
+    send('mousedown', 0);
+    expect(input.intent(0.5).attack).toBe(false);
+    locked = true;
+    send('mousedown', 2);
+    expect(input.intent(0.5).attack).toBe(false);
+    send('mousedown', 0);
+    expect(input.intent(0.5)).toMatchObject({ attack: true, aim: 0.5 });
+    expect(input.intent(0.5).attack).toBe(true); // held
+    send('mouseup', 0);
+    expect(input.intent(0.5).attack).toBe(false);
+    send('mousedown', 0);
+    send('mouseup', 0);
+    expect(input.intent(0).attack).toBe(true); // quick tap kept
+    expect(input.intent(0).attack).toBe(false);
   });
 
   it.each([
