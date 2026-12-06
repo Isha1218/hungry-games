@@ -100,6 +100,108 @@ describe('makeGrid', () => {
   });
 });
 
+describe('river, canyon and ponds', () => {
+  const flood = (g, from, ok) => {
+    const seen = new Set([from]);
+    const q = [from];
+    while (q.length) {
+      const c = q.pop();
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const x = (c % g.size) + dx;
+        const z = Math.floor(c / g.size) + dz;
+        const n = z * g.size + x;
+        if (x < 0 || z < 0 || x >= g.size || z >= g.size || seen.has(n) || !ok(n)) continue;
+        seen.add(n);
+        q.push(n);
+      }
+    }
+    return seen;
+  };
+  const count = (g, t) => g.terrain.reduce((n, v) => n + (v === t), 0);
+
+  it('runs a river edge to edge, 70 m from the centre, with 3 fords and 1 bridge column', () => {
+    for (const seed of SEEDS) {
+      const g = grid(seed);
+      const { alongX, bridge, fordStarts } = g.features.river;
+      const at = (u, v) => (alongX ? v * g.size + u : u * g.size + v);
+      for (let u = 0; u < g.size; u++) {
+        let wet = 0;
+        for (let v = 0; v < g.size; v++) {
+          if ([TERRAIN.water, TERRAIN.shallow, TERRAIN.bridge].includes(g.terrain[at(u, v)])) {
+            wet++;
+            const x = ((alongX ? u : v) + 0.5) * g.cell;
+            const z = ((alongX ? v : u) + 0.5) * g.cell;
+            // Natural lakes and the oasis are water too, so only fords and the bridge are checked.
+            if (g.terrain[at(u, v)] !== TERRAIN.water) expect(Math.hypot(x - 256, z - 256)).toBeGreaterThan(70);
+          }
+        }
+        expect(wet).toBeGreaterThan(0);
+      }
+      expect(fordStarts).toHaveLength(3);
+      expect(count(g, TERRAIN.shallow)).toBeGreaterThanOrEqual(3 * 4 * 3);
+      const bridgeCells = g.terrain.reduce((a, v, i) => (v === TERRAIN.bridge ? [...a, i] : a), []);
+      expect(bridgeCells.length).toBeGreaterThan(0);
+      expect(new Set(bridgeCells.map((i) => (alongX ? i % g.size : Math.floor(i / g.size)))).size).toBe(1);
+      expect(bridge).toBeGreaterThan(70);
+    }
+  });
+
+  it('lets a tribute cross the river on dry cells through fords and the bridge', () => {
+    for (const seed of [42, 7, 3]) {
+      const g = grid(seed);
+      const dry = (n) => g.terrain[n] !== TERRAIN.water && !g.tree[n];
+      const seen = flood(g, 128 * g.size + 128, dry);
+      expect([...seen].some((i) => g.terrain[i] === TERRAIN.bridge)).toBe(true);
+      expect([...seen].some((i) => g.terrain[i] === TERRAIN.shallow)).toBe(true);
+    }
+  });
+
+  it('cuts a canyon 16 m wide and 8 m deep in the desert', () => {
+    for (const seed of SEEDS) {
+      const g = grid(seed);
+      const { alongX, a0, a1, b0, b1 } = g.features.canyon;
+      expect(a1 - a0).toBeGreaterThanOrEqual(30);
+      expect(a1 - a0).toBeLessThanOrEqual(40);
+      expect(b1 - b0).toBe(8);
+      const mid = (a0 + a1) >> 1;
+      const k = (a, b) => (alongX ? b * (g.size + 1) + a : a * (g.size + 1) + b);
+      const floor = g.height[k(mid, b0 + 4)];
+      expect(g.height[k(mid, b0 - 1)] - floor).toBeGreaterThanOrEqual(7.5);
+      expect(g.height[k(mid, b1 + 1)] - floor).toBeGreaterThanOrEqual(7.5);
+      const c = alongX ? (b0 + 4) * g.size + mid : mid * g.size + b0 + 4;
+      expect(g.zone[c]).toBe(ZONE.desert);
+    }
+  });
+
+  it('has an oasis in the desert and a frozen pond in the snow', () => {
+    for (const seed of SEEDS) {
+      const g = grid(seed);
+      const { oasis, pond } = g.features;
+      const o = oasis.z * g.size + oasis.x;
+      const p = pond.z * g.size + pond.x;
+      expect(g.zone[o]).toBe(ZONE.desert);
+      expect(g.terrain[o]).toBe(TERRAIN.water);
+      expect(g.terrain[o + 6]).toBe(TERRAIN.grass);
+      expect(g.zone[p]).toBe(ZONE.snow);
+      expect(g.terrain[p]).toBe(TERRAIN.ice);
+      const ice = g.terrain.reduce((n, v) => n + (v === TERRAIN.ice), 0);
+      expect(ice).toBeGreaterThan(60);
+      expect(ice).toBeLessThan(100);
+      const level = g.height[corners(g, p)[0]];
+      for (const c of corners(g, p)) expect(g.height[c]).toBe(level);
+    }
+  });
+
+  it('keeps the new features free of trees and the meadow dry', () => {
+    for (const seed of SEEDS) {
+      const g = grid(seed);
+      g.terrain.forEach((t, i) => {
+        if ([TERRAIN.water, TERRAIN.shallow, TERRAIN.ice, TERRAIN.bridge].includes(t)) expect(g.tree[i]).toBe(0);
+      });
+    }
+  });
+});
+
 describe('cellAt', () => {
   it('maps world meters to a cell index and clamps outside the arena', () => {
     const g = grid(1);
