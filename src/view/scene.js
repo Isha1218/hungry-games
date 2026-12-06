@@ -102,5 +102,5 @@ export async function makeScene(state, renderer, assets, rng) {
     renderer.render(scene, camera);
   };
 
-  return { canvas: renderer.domElement, camera, items, figures, sync, render };
+  return { canvas: renderer.domElement, camera, items, figures, sync, render, setTime: sky.setTime };
 }
