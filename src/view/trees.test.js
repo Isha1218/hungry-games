@@ -11,7 +11,7 @@ vi.hoisted(() => {
 });
 
 const { grid } = makeState(42);
-const treeCells = [...grid.tree.keys()].filter((i) => grid.tree[i] === 1);
+const treeCells = [...grid.tree.keys()].filter((i) => grid.tree[i] === 1 && grid.prop[i] <= 2);
 
 describe('pineSpots', () => {
   const spots = pineSpots(grid, makeRng(1));

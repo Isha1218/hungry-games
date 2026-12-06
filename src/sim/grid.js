@@ -288,6 +288,236 @@ function carveFeatures(height, zone, r) {
   return { over, blk, band, info };
 }
 
+
+const WALK = (g, i) => g.terrain[i] === TERRAIN.open || g.terrain[i] === TERRAIN.grass;
+const HORN_LEN = 6; // m from the centre to the tip, opposite the mouth
+const CRATES = 8;
+const CRATE_RADIUS = 6; // m
+
+// Props, the horn footprint, cover and a flood fill so no dry cell is sealed off.
+function placeProps(g, over, r) {
+  const { terrain, tree, prop, cover, zone } = g;
+  const N = SIZE * SIZE;
+  const inCenter = (c) => c >= CENTER_FROM && c < CENTER_TO;
+  const protect = new Uint8Array(N); // horn and crates are never cleared
+  const free = (cx, cz) =>
+    cx > 1 && cz > 1 && cx < SIZE - 2 && cz < SIZE - 2 && !(inCenter(cx) && inCenter(cz)) &&
+    !over[cz * SIZE + cx] && WALK(g, cz * SIZE + cx) && !tree[cz * SIZE + cx] && !prop[cz * SIZE + cx];
+  const put = (cx, cz, p, blocks) => {
+    const i = cz * SIZE + cx;
+    prop[i] = p;
+    tree[i] = blocks ? 1 : 0;
+  };
+
+  // Existing trees become pines.
+  for (let i = 0; i < N; i++) {
+    if (tree[i] && !over[i]) prop[i] = zone[i] === ZONE.snow ? PROP.snowPine : PROP.pine;
+  }
+
+  // Horn: a narrow body from the tip to the centre; the flared mouth stays open.
+  const dx = Math.sin(g.horn.yaw);
+  const dz = Math.cos(g.horn.yaw);
+  const hornCells = [];
+  for (let cz = MID - 5; cz < MID + 5; cz++) {
+    for (let cx = MID - 5; cx < MID + 5; cx++) {
+      const px = (cx + 0.5) * CELL - g.horn.x;
+      const pz = (cz + 0.5) * CELL - g.horn.z;
+      const t = px * dx + pz * dz; // along the axis, + toward the mouth
+      const d = Math.abs(px * dz - pz * dx);
+      if (t >= -HORN_LEN && t <= -2 && d <= 1.5 + (t + HORN_LEN) * 0.1) {
+        put(cx, cz, PROP.horn, true);
+        protect[cz * SIZE + cx] = 1;
+        hornCells.push(cz * SIZE + cx);
+      }
+    }
+  }
+  // Crates ring the horn, leaving the mouth clear.
+  for (let k = 0; k < CRATES; k++) {
+    const a = g.horn.yaw + ((40 + (k * 280) / (CRATES - 1)) * Math.PI) / 180;
+    const cx = Math.floor((g.horn.x + Math.sin(a) * CRATE_RADIUS) / CELL);
+    const cz = Math.floor((g.horn.z + Math.cos(a) * CRATE_RADIUS) / CELL);
+    const i = cz * SIZE + cx;
+    if (prop[i] === PROP.none) {
+      put(cx, cz, PROP.crate, true);
+      protect[i] = 1;
+    }
+  }
+
+  // Zone props.
+  const scatter = (zoneId, chance, p, blocks) => {
+    for (let cz = 0; cz < SIZE; cz++) {
+      for (let cx = 0; cx < SIZE; cx++) {
+        if (zone[cz * SIZE + cx] === zoneId && free(cx, cz) && r() < chance) put(cx, cz, p, blocks);
+      }
+    }
+  };
+  scatter(ZONE.meadow, 0.01, PROP.bush, false);
+  scatter(ZONE.pine, 0.03, PROP.bush, false);
+  scatter(ZONE.snow, 0.015, PROP.bush, false);
+  scatter(ZONE.desert, 0.012, PROP.cactus, true);
+  scatter(ZONE.desert, 0.006, PROP.quiver, true);
+  scatter(ZONE.marsh, 0.012, PROP.deadTree, true);
+  scatter(ZONE.marsh, 0.1, PROP.reed, false);
+  scatter(ZONE.marsh, 0.02, PROP.bush, false);
+  scatter(ZONE.ruins, 0.01, PROP.bush, false);
+
+  // Ruins: rock clusters, broken walls and caves.
+  const inRuins = (cx, cz) => cx >= 0 && cz >= 0 && cx < SIZE && cz < SIZE && zone[cz * SIZE + cx] === ZONE.ruins;
+  const clusters = 70;
+  for (let n = 0, made = 0; n < 3000 && made < clusters; n++) {
+    const cx = Math.floor(r() * SIZE);
+    const cz = Math.floor(r() * SIZE);
+    if (!inRuins(cx, cz) || !free(cx, cz)) continue;
+    made++;
+    const cnt = 2 + Math.floor(r() * 3);
+    for (let k = 0; k < cnt; k++) {
+      const x = cx + Math.floor(r() * 3) - 1;
+      const z = cz + Math.floor(r() * 3) - 1;
+      if (inRuins(x, z) && free(x, z)) put(x, z, PROP.rock, true);
+    }
+  }
+  for (let n = 0, made = 0; n < 3000 && made < 40; n++) {
+    const cx = Math.floor(r() * SIZE);
+    const cz = Math.floor(r() * SIZE);
+    const horiz = r() < 0.5;
+    const len = 3 + Math.floor(r() * 4);
+    const cells = [];
+    for (let k = 0; k < len; k++) cells.push(horiz ? [cx + k, cz] : [cx, cz + k]);
+    if (!cells.every(([x, z]) => inRuins(x, z) && free(x, z))) continue;
+    made++;
+    cells.forEach(([x, z], k) => {
+      if (k % 4 !== 3) put(x, z, PROP.wall, true); // gaps make it broken
+    });
+  }
+  const caves = [];
+  for (let n = 0; n < 4000 && caves.length < 6; n++) {
+    const cx = 2 + Math.floor(r() * (SIZE - 4));
+    const cz = 2 + Math.floor(r() * (SIZE - 4));
+    const open = Math.floor(r() * 4); // the side that stays open
+    const side = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+    const around = [];
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) around.push([cx + a, cz + b]);
+    if (!around.every(([x, z]) => inRuins(x, z) && free(x, z))) continue;
+    for (const [x, z] of around) {
+      if (x === cx && z === cz) continue;
+      const ox = x - cx;
+      const oz = z - cz;
+      if (ox === side[open][0] * 1 && oz === side[open][1] * 1) continue; // mouth
+      if (ox * side[open][0] + oz * side[open][1] > 0) continue; // keep the mouth side open
+      put(x, z, PROP.rock, true);
+    }
+    caves.push(cz * SIZE + cx);
+  }
+
+  // Flood fill from the centre; clear blocking props that seal off dry cells.
+  const reach = new Uint8Array(N);
+  const queue = new Int32Array(N);
+  const flood = () => {
+    reach.fill(0);
+    let head = 0;
+    let tail = 0;
+    const start = MID * SIZE + MID;
+    reach[start] = 1;
+    queue[tail++] = start;
+    while (head < tail) {
+      const i = queue[head++];
+      const x = i % SIZE;
+      const z = (i / SIZE) | 0;
+      for (const [ax, az] of NEIGHBOURS) {
+        const nx = x + ax;
+        const nz = z + az;
+        if (nx < 0 || nz < 0 || nx >= SIZE || nz >= SIZE) continue;
+        const j = nz * SIZE + nx;
+        if (reach[j] || tree[j] || terrain[j] === TERRAIN.water) continue;
+        if (ax && az && (tree[z * SIZE + nx] || tree[nz * SIZE + x])) continue;
+        reach[j] = 1;
+        queue[tail++] = j;
+      }
+    }
+  };
+  const lostDry = (j) => !tree[j] && !reach[j] && terrain[j] !== TERRAIN.water;
+  const around = (i, rad, fn) => {
+    const x = i % SIZE;
+    const z = (i / SIZE) | 0;
+    for (let az = -rad; az <= rad; az++) {
+      for (let ax = -rad; ax <= rad; ax++) {
+        const nx = x + ax;
+        const nz = z + az;
+        if (nx >= 0 && nz >= 0 && nx < SIZE && nz < SIZE && fn(nz * SIZE + nx)) return true;
+      }
+    }
+    return false;
+  };
+  for (let guard = 0; guard < 400; guard++) {
+    flood();
+    const pick = (rad) => {
+      const out = [];
+      for (let i = 0; i < N; i++) {
+        if (!tree[i] || protect[i] || over[i]) continue;
+        if (around(i, 1, (j) => reach[j]) && around(i, rad, lostDry)) out.push(i);
+      }
+      return out;
+    };
+    // Prefer cells that touch both sides; otherwise cut through thicker barriers.
+    const cleared = pick(1).length ? pick(1) : pick(3);
+    if (!cleared.length) break;
+    for (const i of cleared) {
+      tree[i] = 0;
+      prop[i] = PROP.none;
+    }
+  }
+
+  // A pocket of land can be cut off by a lake. Lay a shallow ford across the water.
+  const parent = new Int32Array(N);
+  for (let guard = 0; guard < 100; guard++) {
+    flood();
+    parent.fill(-1);
+    let head = 0;
+    let tail = 0;
+    for (let i = 0; i < N; i++) if (reach[i]) { parent[i] = i; queue[tail++] = i; }
+    let hit = -1;
+    while (head < tail && hit < 0) {
+      const i = queue[head++];
+      const x = i % SIZE;
+      const z = (i / SIZE) | 0;
+      for (const [ax, az] of NEIGHBOURS.slice(0, 4)) {
+        const nx = x + ax;
+        const nz = z + az;
+        if (nx < 0 || nz < 0 || nx >= SIZE || nz >= SIZE) continue;
+        const j = nz * SIZE + nx;
+        if (parent[j] >= 0) continue;
+        if (terrain[j] === TERRAIN.water) {
+          parent[j] = i;
+          queue[tail++] = j;
+        } else if (lostDry(j) && terrain[i] === TERRAIN.water) {
+          parent[j] = i;
+          hit = j;
+          break;
+        }
+      }
+    }
+    if (hit < 0) break;
+    for (let i = parent[hit]; terrain[i] === TERRAIN.water; i = parent[i]) terrain[i] = TERRAIN.shallow;
+  }
+
+  // Cover.
+  const rockish = (i) => prop[i] === PROP.rock || prop[i] === PROP.wall;
+  for (let cz = 0; cz < SIZE; cz++) {
+    for (let cx = 0; cx < SIZE; cx++) {
+      const i = cz * SIZE + cx;
+      if (tree[i] || !WALK(g, i)) continue;
+      if (terrain[i] === TERRAIN.grass) cover[i] = COVER.grass;
+      if (prop[i] === PROP.bush) cover[i] = COVER.bush;
+      else if (NEIGHBOURS.some(([a, b]) => {
+        const x = cx + a;
+        const z = cz + b;
+        return x >= 0 && z >= 0 && x < SIZE && z < SIZE && rockish(z * SIZE + x);
+      })) cover[i] = COVER.rock;
+    }
+  }
+  for (const i of caves) if (!tree[i]) cover[i] = COVER.cave;
+}
+
 export function makeGrid(rng) {
   const height = makeHeights(rng);
   const zone = makeZones(rng);
@@ -341,13 +571,12 @@ export function makeGrid(rng) {
       terrain[i] = TERRAIN.open;
     }
   }
-  return {
-    features: features.info,
-    size: SIZE, cell: CELL, terrain, tree, height, zone,
-    prop: new Uint8Array(SIZE * SIZE),
-    cover: new Uint8Array(SIZE * SIZE),
-    horn: { x: MID * CELL, z: MID * CELL, yaw: rng() * Math.PI * 2 },
-  };
+  const horn = { x: MID * CELL, z: MID * CELL, yaw: rng() * Math.PI * 2 };
+  const prop = new Uint8Array(SIZE * SIZE);
+  const cover = new Uint8Array(SIZE * SIZE);
+  const grid = { features: features.info, size: SIZE, cell: CELL, terrain, tree, height, zone, prop, cover, horn };
+  placeProps(grid, features.over, makeRng(Math.floor(rng() * 4294967296)));
+  return grid;
 }
 
 export function zoneAt(grid, x, z) {
