@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CLIPS } from './animation.js';
+import { ATTACK_CLIPS, CLIPS } from './animation.js';
 import { ASSETS, loadAssets } from './assets.js';
 
 const file = (path) => new URL(`../../public/assets/${path}`, import.meta.url);
@@ -41,6 +41,13 @@ describe('ASSETS', () => {
   it('has every animation clip the view uses', () => {
     const names = glbJson('animations/UAL1_Standard.glb').animations.map((a) => a.name);
     expect(names).toEqual(expect.arrayContaining(CLIPS));
+  });
+
+  it('has an attack clip for every weapon and a hand_r bone', () => {
+    const names = glbJson('animations/UAL1_Standard.glb').animations.map((a) => a.name);
+    expect(names).toEqual(expect.arrayContaining(Object.values(ATTACK_CLIPS)));
+    expect(Object.keys(ATTACK_CLIPS).sort()).toEqual(['bow', 'fists', 'knife', 'spear']);
+    expect(jointNames('characters/Superhero_Male_FullBody.gltf')).toContain('hand_r');
   });
 
   it.each(['Hair_SimpleParted', 'Eyebrows_Regular'])('has every %s joint in the base skeleton', (name) => {

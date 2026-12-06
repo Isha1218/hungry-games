@@ -84,7 +84,7 @@ async function main() {
     if (!player.alive || state.winner !== null) return;
     const intents = { ...botIntents(state, rng), [player.id]: input.intent(orbit.yaw) };
     const events = step(state, intents, rng, dt);
-    view.onEvents?.(events);
+    for (const e of events) if (e.type === 'attack') animators[e.id]?.attack(e.weapon);
     view.items.sync(state.items);
   });
 
@@ -101,6 +101,7 @@ async function main() {
       if (i > 0 && group.position.distanceTo(eye) > FAR_BOT) return;
       animators[i].update(t, inWater(t), dt);
     });
+    view.sync(state);
     orbit.follow(eye);
     view.render();
     hud.update(player, state);
