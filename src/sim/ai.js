@@ -1,4 +1,4 @@
-import { TERRAIN } from './grid.js';
+import { findPath, TERRAIN } from './grid.js';
 import { ITEMS } from './items.js';
 import { WEAPONS, weaponOf } from './combat.js';
 import { clockAt } from './clock.js';
@@ -141,4 +141,181 @@ export function pickAction(state, t, scores, rng) {
     }
   }
   return best;
+}
+
+// ---- Actions to intents ----
+
+const DECIDE = 0.5;
+const WAYPOINT = 1;
+const GRAB = 1.2;
+const DIRECT = 6;
+const BOW_RANGE = 25;
+const SPREAD = 0.1;
+const SPRINT_MAX = 15;
+const FLEE_DIST = 30;
+
+const idle = () => ({ move: { x: 0, z: 0 }, sprint: false, jump: false, pickup: false, use: null, attack: false });
+
+function face(t, to, intent) {
+  const dx = to.x - t.pos.x;
+  const dz = to.z - t.pos.z;
+  const d = Math.hypot(dx, dz);
+  if (d > 1e-9) intent.move = { x: dx / d, z: dz / d };
+}
+
+function isDry(grid, x, z) {
+  const { size, cell } = grid;
+  if (x < 0 || z < 0 || x >= size * cell || z >= size * cell) return false;
+  const i = Math.floor(z / cell) * size + Math.floor(x / cell);
+  return grid.terrain[i] !== TERRAIN.water && !grid.tree[i];
+}
+
+function randomDryCell(grid, rng) {
+  for (let n = 0; n < 50; n++) {
+    const i = Math.floor(rng() * grid.size * grid.size);
+    if (grid.terrain[i] !== TERRAIN.water && !grid.tree[i]) {
+      return { x: ((i % grid.size) + 0.5) * grid.cell, z: (Math.floor(i / grid.size) + 0.5) * grid.cell };
+    }
+  }
+  return null;
+}
+
+// A dry cell about 30 m directly away from the threat, or null.
+function fleeSpot(state, t, from) {
+  const { grid } = state;
+  const base = Math.atan2(t.pos.x - from.x, t.pos.z - from.z);
+  for (const dist of [FLEE_DIST, 20, 10]) {
+    for (let k = 0; k <= 6; k++) {
+      for (const sign of k === 0 ? [1] : [1, -1]) {
+        const a = base + sign * k * (Math.PI / 6);
+        const x = Math.min(Math.max(t.pos.x + Math.sin(a) * dist, 0), grid.size * grid.cell - 0.01);
+        const z = Math.min(Math.max(t.pos.z + Math.cos(a) * dist, 0), grid.size * grid.cell - 0.01);
+        if (isDry(grid, x, z)) return { x, z };
+      }
+    }
+  }
+  return null;
+}
+
+// Walks toward goal along an A* path (replanned once a second or on a new goal).
+// Returns false when there is nowhere to walk.
+function walk(state, t, mem, goal, intent) {
+  const stamp = Math.floor(state.time + t.id / 24);
+  if (!mem.goal || mem.goal.key !== goal.key || mem.planned !== stamp) {
+    mem.planned = stamp;
+    mem.goal = { x: goal.x, z: goal.z, key: goal.key };
+    mem.path = findPath(state.grid, t.pos, goal);
+  }
+  while (mem.path.length && Math.hypot(mem.path[0].x - t.pos.x, mem.path[0].z - t.pos.z) < WAYPOINT) {
+    mem.path.shift();
+  }
+  let next = mem.path[0];
+  if (!next && Math.hypot(goal.x - t.pos.x, goal.z - t.pos.z) < 4 && goal.key[0] !== 'w') next = goal;
+  if (!next) return false;
+  face(t, next, intent);
+  return true;
+}
+
+function decide(state, t, mem, rng) {
+  const scores = scoreActions(state, t);
+  const pick = pickAction(state, t, scores, rng);
+  mem.action = pick ? pick.kind : null;
+  mem.target = pick ? pick.target : null;
+  mem.path = [];
+  mem.goal = null;
+  mem.spot = null;
+  if (pick?.kind === 'flee') mem.spot = fleeSpot(state, t, pick.target.pos);
+  if (pick?.kind === 'hide') mem.spot = findHideSpot(state, t);
+}
+
+// The intent of one tribute: re-decide on a 0.5 s tick, then carry out the action.
+export function aiIntent(state, t, rng) {
+  const intent = idle();
+  if (!t.alive || state.phase !== 'fight') return intent;
+  state.ai ??= {};
+  const mem = (state.ai[t.id] ??= { action: null, target: null, path: [], goal: null, tick: -1, lastHealth: t.health });
+
+  if (t.health < mem.lastHealth) mem.hitAt = state.time;
+  const hurt = t.health < mem.lastHealth;
+  mem.lastHealth = t.health;
+  const tick = Math.floor(state.time / DECIDE + t.id / 24);
+  const targetGone = (mem.action === 'fight' || mem.action === 'flee') && !mem.target?.alive;
+  if (hurt || tick !== mem.tick || !mem.action || targetGone) {
+    mem.tick = tick;
+    decide(state, t, mem, rng);
+  }
+
+  switch (mem.action) {
+    case 'eat':
+    case 'heal': {
+      const kind = mem.action === 'eat' ? 'food' : 'medicine';
+      if (t.inv[mem.target]?.kind === kind) intent.use = mem.target;
+      mem.action = null; // one-shot: decide again next step
+      break;
+    }
+    case 'grabWeapon':
+    case 'grabFood':
+    case 'grabMedicine': {
+      const it = mem.target;
+      if (!it || !state.items.includes(it) || !t.inv.includes(null)) {
+        mem.action = null;
+        break;
+      }
+      if (Math.hypot(it.x - t.pos.x, it.z - t.pos.z) <= GRAB) intent.pickup = true;
+      else if (!walk(state, t, mem, { x: it.x, z: it.z, key: `i${it.id}` }, intent)) mem.action = null;
+      break;
+    }
+    case 'fight': {
+      const x = mem.target;
+      const d = Math.hypot(x.pos.x - t.pos.x, x.pos.z - t.pos.z);
+      const weapon = weaponOf(t);
+      const reach = weapon === 'bow' ? BOW_RANGE : WEAPONS[weapon].reach - 0.2;
+      const yaw = Math.atan2(x.pos.x - t.pos.x, x.pos.z - t.pos.z);
+      intent.aim = weapon === 'bow' ? yaw + (rng() * 2 - 1) * SPREAD : yaw;
+      if (d <= reach) intent.attack = true;
+      else {
+        if (d <= DIRECT) face(t, x.pos, intent);
+        else walk(state, t, mem, { x: x.pos.x, z: x.pos.z, key: `t${x.id}` }, intent);
+        if (d <= SPRINT_MAX) intent.sprint = true;
+      }
+      break;
+    }
+    case 'flee': {
+      const x = mem.target;
+      if (Math.hypot(x.pos.x - t.pos.x, x.pos.z - t.pos.z) > FLEE_DIST || !mem.spot) {
+        mem.action = null;
+        break;
+      }
+      intent.sprint = walk(state, t, mem, { ...mem.spot, key: 'w-flee' }, intent);
+      if (!intent.sprint) mem.action = null;
+      break;
+    }
+    case 'hide': {
+      if (!mem.spot) {
+        mem.action = null;
+        break;
+      }
+      if (Math.hypot(mem.spot.x - t.pos.x, mem.spot.z - t.pos.z) > WAYPOINT) {
+        if (!walk(state, t, mem, { ...mem.spot, key: 'w-hide' }, intent)) mem.action = null;
+      }
+      break;
+    }
+    case 'wander': {
+      if (!mem.wander || !walk(state, t, mem, mem.wander, intent)) {
+        const cell = randomDryCell(state.grid, rng);
+        mem.wander = cell && { ...cell, key: `w${cell.x},${cell.z}` };
+        if (mem.wander) walk(state, t, mem, mem.wander, intent);
+      }
+      break;
+    }
+    default:
+  }
+  return intent;
+}
+
+// Intents for every tribute id except the player's.
+export function aiIntents(state, rng) {
+  const out = {};
+  for (const t of state.tributes) if (t.id !== 0) out[t.id] = aiIntent(state, t, rng);
+  return out;
 }

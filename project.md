@@ -29,7 +29,7 @@ A pure simulation steps 20 times a second; the view and HUD only read its state 
 | src/sim/items.js | item placement, pickup, use |
 | src/sim/countdown.js | 10 s countdown, step-off death |
 | src/sim/combat.js | weapons, melee, arrows, damage, kill credit |
-| src/sim/bots.js | placeholder bots (replaced by ai.js in m4) |
+| src/sim/ai.js | AI tributes: perceive, score actions, intents |
 | src/sim/survival.js | hunger, starvation, death |
 | src/sim/strings.js | UI words |
 | src/view/renderer.js | WebGLRenderer (needs WebGL 2), ACES tone mapping |

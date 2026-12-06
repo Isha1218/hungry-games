@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { makeState } from './state.js';
 import { makeRng } from './rng.js';
-import { perceive, perceptionRange, scoreActions, pickAction, power } from './ai.js';
+import { perceive, perceptionRange, scoreActions, pickAction, power, aiIntent, aiIntents } from './ai.js';
 
 function fight(seed = 1) {
   const s = makeState(seed);
@@ -146,5 +146,84 @@ describe('pickAction', () => {
     expect(pickAction(s, t, scores, rng).kind).toBe('b');
     s.ai[0] = { action: 'a' };
     expect(pickAction(s, t, scores, rng).kind).toBe('a');
+  });
+});
+
+describe('behaviour', () => {
+  const lone = (s, t) => s.tributes.forEach((o) => o !== t && (o.alive = false));
+
+  it('covers every id but the player and idles in the countdown', () => {
+    const s = makeState(1);
+    const out = aiIntents(s, makeRng(1));
+    expect(Object.keys(out)).toHaveLength(23);
+    for (const i of Object.values(out)) expect(i).toMatchObject({ move: { x: 0, z: 0 }, attack: false, pickup: false, use: null });
+  });
+
+  it('eats when hungry', () => {
+    const s = fight();
+    const t = s.tributes[4];
+    lone(s, t);
+    t.inv[2] = { id: 1, kind: 'food' };
+    t.hunger = 20;
+    expect(aiIntent(s, t, makeRng(1)).use).toBe(2);
+  });
+
+  it('walks to a weapon then picks it up', () => {
+    const s = fight();
+    const t = s.tributes[5];
+    lone(s, t);
+    s.grid.tree.fill(0);
+    place(t, 100, 100);
+    s.items = [{ id: 1, kind: 'knife', x: 110.5, z: 100 }];
+    expect(aiIntent(s, t, makeRng(1)).move.x).toBeGreaterThan(0.5);
+    s.items[0].x = 101;
+    s.time = 5;
+    expect(aiIntent(s, t, makeRng(1)).pickup).toBe(true);
+  });
+
+  it('fights a weaker tribute in reach', () => {
+    const s = fight();
+    const t = s.tributes[2];
+    const o = s.tributes[3];
+    s.tributes.forEach((x) => x !== t && x !== o && (x.alive = false));
+    t.traits.aggression = 0.9;
+    place(t, 100, 100);
+    place(o, 101, 100);
+    o.health = 20;
+    const i = aiIntent(s, t, makeRng(1));
+    expect(i.attack).toBe(true);
+    expect(i.aim).toBeCloseTo(Math.PI / 2);
+  });
+
+  it('a weak cautious tribute flees away from the threat', () => {
+    const s = fight();
+    const t = s.tributes[2];
+    const o = s.tributes[3];
+    s.tributes.forEach((x) => x !== t && x !== o && (x.alive = false));
+    s.grid.tree.fill(0);
+    s.grid.terrain.fill(0);
+    t.traits = { aggression: 0.2, caution: 0.9, loyalty: 0.5 };
+    t.health = 20;
+    place(t, 100, 100);
+    place(o, 105, 100);
+    const i = aiIntent(s, t, makeRng(1));
+    expect(s.ai[t.id].action).toBe('flee');
+    expect(i.sprint).toBe(true);
+    expect(i.move.x).toBeLessThan(-0.5);
+  });
+
+  it('a cautious tribute hides at night and then stands still', () => {
+    const s = fight();
+    const t = s.tributes[2];
+    lone(s, t);
+    s.grid.tree.fill(0);
+    s.grid.terrain.fill(3);
+    t.traits = { aggression: 0.2, caution: 0.9, loyalty: 0.5 };
+    place(t, 100, 100);
+    s.time = 250;
+    aiIntent(s, t, makeRng(1));
+    expect(s.ai[t.id].action).toBe('hide');
+    place(t, s.ai[t.id].spot.x, s.ai[t.id].spot.z);
+    expect(aiIntent(s, t, makeRng(1)).move).toEqual({ x: 0, z: 0 });
   });
 });

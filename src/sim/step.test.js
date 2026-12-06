@@ -78,14 +78,14 @@ describe('step', () => {
 
 describe('all-bot matches', () => {
   it.each([1, 2, 3])('seed %i runs 20 sim minutes', async (seed) => {
-    const { botIntent } = await import('./bots.js');
+    const { aiIntent } = await import('./ai.js');
     const state = makeState(seed);
     const rng = makeRng(seed);
     const causes = ['starvation', 'platform', 'fists', 'knife', 'spear', 'bow'];
     const events = [];
     for (let i = 0; i < 24000; i++) {
       const given = {};
-      for (const t of state.tributes) given[t.id] = botIntent(state, t, rng);
+      for (const t of state.tributes) given[t.id] = aiIntent(state, t, rng);
       events.push(...step(state, given, rng, DT));
     }
     expect(events.filter((e) => e.type === 'win').length).toBeLessThanOrEqual(1);

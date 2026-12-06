@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { makeInput } from './input.js';
 import { makeFixedStep } from './loop.js';
 import { TERRAIN, cellAt } from './sim/grid.js';
-import { botIntents } from './sim/bots.js';
+import { aiIntents } from './sim/ai.js';
 import { clockAt } from './sim/clock.js';
 import { makeRng } from './sim/rng.js';
 import { makeState } from './sim/state.js';
@@ -83,7 +83,7 @@ async function main() {
     previous = state.tributes.map((t) => ({ ...t.pos }));
     // The match is over when the player dies or someone wins.
     if (!player.alive || state.winner !== null) return;
-    const intents = { ...botIntents(state, rng), [player.id]: input.intent(orbit.yaw) };
+    const intents = { ...aiIntents(state, rng), [player.id]: input.intent(orbit.yaw) };
     const events = step(state, intents, rng, dt);
     for (const e of events) if (e.type === 'attack') animators[e.id]?.attack(e.weapon);
     view.items.sync(state.items);
