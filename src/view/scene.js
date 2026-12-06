@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { makeFigure } from './figure.js';
 import { makeItems, makeStockpileMarker } from './items.js';
 import { makeSky } from './sky.js';
-import { makeGrass, makeTerrain, makeTrees } from './terrain.js';
+import { makeGrass, makeTerrain } from './terrain.js';
+
+// ez-tree is large, so it downloads behind the loading screen instead of delaying it.
+const treesModule = import('./trees.js');
 
 // Lets every mesh under `object` receive shadows, and cast them unless `cast` is false.
 function shade(object, cast = true) {
@@ -15,16 +18,20 @@ function shade(object, cast = true) {
 }
 
 // Builds the camera, arena and tribute figures, drawn by `renderer` from makeRenderer.
-// `assets` is what loadAssets resolved to.
-export async function makeScene(state, renderer, assets) {
+// `assets` is what loadAssets resolved to, and `rng` places the decoration.
+export async function makeScene(state, renderer, assets, rng) {
   const { grid } = state;
   const scene = new THREE.Scene();
   const sky = makeSky(scene, renderer);
 
+  const { makeForest } = await treesModule;
+  // Sets its own shadow flags, since only near pines cast them.
+  const forest = makeForest(grid, assets, rng);
   const items = makeItems(grid, state.items, assets);
   scene.add(
     shade(makeTerrain(grid, assets.textures), false),
-    ...[makeTrees(grid), makeGrass(grid), makeStockpileMarker(grid), items.group].map((o) => shade(o)),
+    forest.group,
+    ...[makeGrass(grid), makeStockpileMarker(grid), items.group].map((o) => shade(o)),
   );
 
   // In the order of state.tributes.
@@ -43,6 +50,7 @@ export async function makeScene(state, renderer, assets) {
 
   const render = () => {
     sky.follow(figures[0].group.position);
+    forest.update(camera.position);
     renderer.render(scene, camera);
   };
 

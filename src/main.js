@@ -13,6 +13,8 @@ import { lockPointer, makeFollowCamera } from './view/camera.js';
 import { NoWebGL2, makeRenderer } from './view/renderer.js';
 import { makeScene } from './view/scene.js';
 
+const ASSET_SHARE = 0.9; // of the loading bar
+
 async function main() {
   document.body.style.margin = '0';
   document.body.style.overflow = 'hidden';
@@ -30,7 +32,8 @@ async function main() {
   const loading = makeLoading(document.body);
   let assets;
   try {
-    assets = await loadAssets(loading.progress);
+    // The rest of the bar is for building the scene, including growing the trees.
+    assets = await loadAssets((f) => loading.progress(f * ASSET_SHARE));
   } catch (error) {
     console.error(error);
     loading.fail(`${STRINGS.loadFailed}: ${error.path}`);
@@ -42,7 +45,8 @@ async function main() {
   const state = makeState(seed);
   const rng = makeRng(seed);
   const player = state.tributes[0];
-  const view = await makeScene(state, renderer, assets);
+  // Decoration has its own sequence, so the sim's stays untouched.
+  const view = await makeScene(state, renderer, assets, makeRng(`${seed}:view`));
   loading.done();
   const orbit = makeFollowCamera(view.camera, state.grid, player.yaw);
   lockPointer(view.canvas, orbit.look);

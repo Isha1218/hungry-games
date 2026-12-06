@@ -180,15 +180,6 @@ function cellsWhere(grid, test) {
   return cells;
 }
 
-export function makeTrees(grid) {
-  const half = grid.cell / 2;
-  const spots = cellsWhere(grid, (i) => grid.tree[i] === 1).map(([x, z]) => [x + half, z + half]);
-  return new THREE.Group().add(
-    standing(grid, new THREE.CylinderGeometry(0.2, 0.3, 2, 5), 0x6b4a2b, spots, 1),
-    standing(grid, new THREE.ConeGeometry(1.3, 3.5, 6), 0x2a5225, spots, 3.5),
-  );
-}
-
 export function makeGrass(grid) {
   const spots = [];
   for (const [x, z] of cellsWhere(grid, (i) => grid.terrain[i] === TERRAIN.grass)) {
