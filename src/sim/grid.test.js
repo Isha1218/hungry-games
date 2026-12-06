@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TERRAIN, WATER_LEVEL, ZONE, zoneAt, cellAt, findPath, heightAt, isBlocked, makeGrid } from './grid.js';
+import { COVER, PROP, TERRAIN, WATER_LEVEL, ZONE, zoneAt, cellAt, findPath, heightAt, isBlocked, makeGrid } from './grid.js';
 import { makeRng } from './rng.js';
 
 const grid = (seed) => makeGrid(makeRng(seed));
@@ -37,7 +37,7 @@ describe('makeGrid', () => {
       for (const type of [TERRAIN.open, TERRAIN.forest, TERRAIN.water, TERRAIN.grass]) {
         expect(g.terrain.filter((t) => t === type).length).toBeGreaterThan(100);
       }
-      expect(g.tree.every((t, i) => !t || g.terrain[i] === TERRAIN.forest)).toBe(true);
+      expect(g.tree.every((t, i) => !t || g.terrain[i] === TERRAIN.forest || g.prop[i] > PROP.snowPine)).toBe(true);
     }
   });
 
@@ -68,7 +68,7 @@ describe('makeGrid', () => {
       g.zone.forEach((z, i) => {
         if (z !== ZONE.meadow) return;
         expect(g.terrain[i]).not.toBe(TERRAIN.water);
-        expect(g.tree[i]).toBe(0);
+        if (g.prop[i] !== PROP.horn && g.prop[i] !== PROP.crate) expect(g.tree[i]).toBe(0);
       });
     }
   });
@@ -82,7 +82,7 @@ describe('makeGrid', () => {
         for (let cx = 124; cx < 132; cx++) {
           const i = cz * 256 + cx;
           expect(g.terrain[i]).toBe(TERRAIN.open);
-          expect(g.tree[i]).toBe(0);
+          if (g.prop[i] !== PROP.horn && g.prop[i] !== PROP.crate) expect(g.tree[i]).toBe(0);
           for (const c of corners(g, i)) expect(g.height[c]).toBeCloseTo(h, 5);
         }
       }
@@ -275,5 +275,76 @@ describe('findPath', () => {
     expect(findPath(g, { x: 1, z: 1 }, { x: 9, z: 1 })).toEqual([]);
     expect(findPath(g, { x: 9, z: 1 }, { x: 7, z: 1 })).toEqual([]); // tree cell
     expect(findPath(g, { x: 13, z: 1 }, { x: 9, z: 1 }).length).toBe(2);
+  });
+});
+
+describe('props and cover', () => {
+  const reach = (g) => {
+    const n = g.size;
+    const seen = new Uint8Array(n * n);
+    const start = 128 * n + 128;
+    const q = [start];
+    seen[start] = 1;
+    while (q.length) {
+      const i = q.pop();
+      const x = i % n;
+      const z = (i / n) | 0;
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const nx = x + a;
+        const nz = z + b;
+        if (nx < 0 || nz < 0 || nx >= n || nz >= n) continue;
+        const j = nz * n + nx;
+        if (seen[j] || g.tree[j] || g.terrain[j] === TERRAIN.water) continue;
+        if (a && b && (g.tree[z * n + nx] || g.tree[nz * n + x])) continue;
+        seen[j] = 1;
+        q.push(j);
+      }
+    }
+    return seen;
+  };
+
+  it('reaches every dry cell from the centre', () => {
+    for (const seed of [1, 2, 3, 42]) {
+      const g = grid(seed);
+      const seen = reach(g);
+      for (let i = 0; i < g.tree.length; i++) {
+        if (!g.tree[i] && g.terrain[i] !== TERRAIN.water) expect(seen[i]).toBe(1);
+      }
+    }
+  });
+
+  it('keeps the meadow free of blockers except the horn and crates', () => {
+    const g = grid(42);
+    for (let i = 0; i < g.tree.length; i++) {
+      if (g.zone[i] === ZONE.meadow && g.tree[i]) {
+        expect([PROP.horn, PROP.crate]).toContain(g.prop[i]);
+      }
+    }
+    expect(g.prop.filter((p) => p === PROP.horn).length).toBeGreaterThanOrEqual(3);
+    expect(g.prop.filter((p) => p === PROP.crate).length).toBe(8);
+  });
+
+  it('gives every blocking prop a tree flag and every cover kind appears', () => {
+    for (const seed of [1, 42]) {
+      const g = grid(seed);
+      const kinds = new Set();
+      for (let i = 0; i < g.cover.length; i++) {
+        kinds.add(g.cover[i]);
+        if (g.cover[i]) {
+          expect(g.tree[i]).toBe(0);
+          expect(g.terrain[i]).not.toBe(TERRAIN.water);
+        }
+        if (g.prop[i] === PROP.pine || g.prop[i] === PROP.wall) expect(g.tree[i]).toBe(1);
+      }
+      for (const c of Object.values(COVER)) expect(kinds.has(c)).toBe(true);
+    }
+  });
+
+  it('puts cacti only in the desert and reeds only in the marsh', () => {
+    const g = grid(42);
+    for (let i = 0; i < g.prop.length; i++) {
+      if (g.prop[i] === PROP.cactus) expect(g.zone[i]).toBe(ZONE.desert);
+      if (g.prop[i] === PROP.reed) expect(g.zone[i]).toBe(ZONE.marsh);
+    }
   });
 });

@@ -31,7 +31,7 @@ export function pineSpots(grid, rng) {
   const spots = [];
   const jitter = () => (rng() * 2 - 1) * JITTER;
   for (let i = 0; i < size * size; i++) {
-    if (tree[i] !== 1) continue;
+    if (tree[i] !== 1 || (grid.prop && grid.prop[i] > 2)) continue; // only pines, not other blockers
     const x = ((i % size) + 0.5) * cell + jitter();
     const z = (Math.floor(i / size) + 0.5) * cell + jitter();
     spots.push({

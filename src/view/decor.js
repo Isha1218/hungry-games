@@ -36,7 +36,7 @@ export function decorSpots(grid, rng) {
     });
   };
   for (let i = 0; i < size * size; i++) {
-    if (tree[i] === 1) {
+    if (tree[i] === 1 && (!grid.prop || grid.prop[i] <= 2)) {
       if (rng() < BOULDER_CHANCE) add('boulder', i);
       else if (rng() < LOG_CHANCE) add('log', i);
     }
