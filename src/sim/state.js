@@ -1,5 +1,6 @@
 import { heightAt, makeGrid, TERRAIN } from './grid.js';
 import { scatterItems } from './items.js';
+import { pickNames } from './names.js';
 import { makeRng } from './rng.js';
 
 // World x and z run from 0 to 256 m, so the arena center is (128, 128).
@@ -59,7 +60,18 @@ export function makeState(seed) {
   const tributes = Array.from({ length: TRIBUTES }, (_, i) => makeTribute(i, grid));
   clearPlatforms(grid, tributes);
   const items = scatterItems(grid, rng);
+  // Names and traits use their own rng so the grid and items stay the same.
+  const trng = makeRng(seed + ':tributes');
+  const names = { boy: pickNames(trng, 'boy', 12), girl: pickNames(trng, 'girl', 12) };
+  for (const t of tributes) {
+    t.gender = t.id % 2 === 0 ? 'boy' : 'girl';
+    t.name = names[t.gender][Math.floor(t.id / 2)];
+    const trait = () => 0.2 + trng() * 0.7;
+    t.traits = { aggression: trait(), caution: trait(), loyalty: trait() };
+  }
   return {
+    fallen: [],
+    ai: {},
     grid,
     tributes,
     items,
