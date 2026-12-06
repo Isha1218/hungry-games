@@ -33,7 +33,8 @@ A pure simulation steps 20 times a second; the view and HUD only read its state 
 | src/view/assets.js | art file list; downloads with progress, then parses models and textures |
 | src/view/scene.js | Three.js scene and camera |
 | src/view/sky.js | sky, fog, fill light, environment map and the sun with following shadows |
-| src/view/terrain.js | arena, tree, grass, item and stockpile meshes |
+| src/view/terrain.js | textured ground with splat blending and lake bed; placeholder trees and grass |
+| src/view/items.js | item meshes and the stockpile marker |
 | src/view/character.js | tribute model: district-tinted ranger with a head cut from the base body |
 | src/view/camera.js | follow camera and pointer lock |
 | src/ui/loading.js | loading screen with progress bar and failure message |
