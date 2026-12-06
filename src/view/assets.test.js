@@ -2,20 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CLIPS } from './animation.js';
 import { ASSETS, loadAssets } from './assets.js';
-
-const CLIPS = [
-  'Death01',
-  'Jump_Start',
-  'Jump_Loop',
-  'Jump_Land',
-  'Swim_Idle_Loop',
-  'Swim_Fwd_Loop',
-  'Idle_Loop',
-  'Walk_Loop',
-  'Jog_Fwd_Loop',
-  'Sprint_Loop',
-];
 
 const file = (path) => new URL(`../../public/assets/${path}`, import.meta.url);
 const json = (path) => JSON.parse(readFileSync(file(path), 'utf8'));
