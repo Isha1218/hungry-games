@@ -32,6 +32,7 @@ A pure simulation steps 20 times a second; the view and HUD only read its state 
 | src/view/renderer.js | WebGLRenderer (needs WebGL 2), ACES tone mapping |
 | src/view/assets.js | art file list; downloads with progress, then parses models and textures |
 | src/view/scene.js | Three.js scene and camera |
+| src/view/sky.js | sky, fog, fill light, environment map and the sun with following shadows |
 | src/view/terrain.js | arena, tree, grass, item and stockpile meshes |
 | src/view/figure.js | jointed tribute figure |
 | src/view/camera.js | follow camera and pointer lock |

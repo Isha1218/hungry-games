@@ -1,27 +1,36 @@
 import * as THREE from 'three';
 import { makeFigure } from './figure.js';
+import { makeSky } from './sky.js';
 import { makeGrass, makeItems, makeStockpileMarker, makeTerrain, makeTrees } from './terrain.js';
 
-const SKY = 0x9fd0ee;
+// Lets every mesh under `object` receive shadows, and cast them unless `cast` is false.
+function shade(object, cast = true) {
+  object.traverse((o) => {
+    if (!o.isMesh) return;
+    o.castShadow = cast;
+    o.receiveShadow = true;
+  });
+  return object;
+}
 
 // Builds the camera, arena and tribute figures, drawn by `renderer` from makeRenderer.
 // `assets` is what loadAssets resolved to.
 export async function makeScene(state, renderer, assets) {
   const { grid } = state;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(SKY);
-  const sun = new THREE.DirectionalLight(0xffffff, 2);
-  sun.position.set(0.5, 1, 0.3);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x556644, 1.5), sun);
+  const sky = makeSky(scene, renderer);
 
   const items = makeItems(grid, state.items);
-  scene.add(makeTerrain(grid), makeTrees(grid), makeGrass(grid), makeStockpileMarker(grid), items.group);
+  scene.add(
+    shade(makeTerrain(grid), false),
+    ...[makeTrees(grid), makeGrass(grid), makeStockpileMarker(grid), items.group].map((o) => shade(o)),
+  );
 
   // In the order of state.tributes.
   const figures = state.tributes.map((t) => makeFigure(t.district));
-  scene.add(...figures.map((f) => f.group));
+  scene.add(...figures.map((f) => shade(f.group)));
 
-  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
 
   const resize = () => {
     camera.aspect = window.innerWidth / window.innerHeight;
@@ -31,5 +40,10 @@ export async function makeScene(state, renderer, assets) {
   window.addEventListener('resize', resize);
   resize();
 
-  return { canvas: renderer.domElement, camera, items, figures, render: () => renderer.render(scene, camera) };
+  const render = () => {
+    sky.follow(figures[0].group.position);
+    renderer.render(scene, camera);
+  };
+
+  return { canvas: renderer.domElement, camera, items, figures, render };
 }
