@@ -1,4 +1,5 @@
-// A tribute: the ranger outfit with a head and eyes taken from the full-body base character.
+// A tribute: the ranger outfit with a head and eyes taken from the full-body base character,
+// plus separate hair and eyebrows.
 import * as THREE from 'three';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 
@@ -83,8 +84,12 @@ function cutHead(body) {
 }
 
 // Returns {group, mixer, clips}. The group has its feet at its origin and faces +z.
-// `assets` is what loadAssets resolved to; `body` names the base character that gives the head.
-export function makeCharacter(assets, { district, body = 'Superhero_Male_FullBody' }) {
+// `assets` is what loadAssets resolved to; `body` names the base character that gives the head,
+// and `hair` and `brows` name files in characters/hair, whose nodes have the same names.
+export function makeCharacter(
+  assets,
+  { district, body = 'Superhero_Male_FullBody', hair = 'Hair_SimpleParted', brows = 'Eyebrows_Regular' },
+) {
   // Cloned, so that each tribute has its own bones and materials.
   const model = clone(assets.gltf[OUTFIT].scene);
   model.getObjectByName('Male_Ranger_Head_Hood').visible = false;
@@ -103,12 +108,13 @@ export function makeCharacter(assets, { district, body = 'Superhero_Male_FullBod
     mesh.material = outfit;
   }
 
-  // The base character's other nodes, its Eyebrows among them, are left out.
+  // The base character's other nodes are left out, its Eyebrows among them so brows don't double.
   const base = assets.gltf[`characters/${body}.gltf`].scene;
   const head = cutHead(base.getObjectByName('SuperHero_Male'));
   if (!head) console.error(`No head triangles in ${body}`);
   const { skeleton, parent } = meshes[0];
-  for (const part of [head, base.getObjectByName('Eyes').clone()]) {
+  const hairPart = (name) => assets.gltf[`characters/hair/${name}.gltf`].scene.getObjectByName(name).clone();
+  for (const part of [head, base.getObjectByName('Eyes').clone(), hairPart(hair), hairPart(brows)]) {
     if (!part) continue;
     const missing = bindByBoneName(part, skeleton);
     if (missing.length > 0) {
