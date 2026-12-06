@@ -24,6 +24,16 @@ const SINGLES = ['Jump_Start', 'Jump_Loop', 'Jump_Land', 'Swim_Idle_Loop', 'Swim
 const ONCE = ['Jump_Start', 'Jump_Land', 'Death01'];
 const LOCOMOTION = 'locomotion';
 
+// One attack clip per weapon type, played over the locomotion blend.
+export const ATTACK_CLIPS = {
+  fists: 'Punch_Jab',
+  knife: 'Sword_Attack',
+  spear: 'Punch_Cross',
+  bow: 'Pistol_Shoot',
+};
+const ATTACK_IN = 0.08; // s
+const ATTACK_OUT = 0.15; // s
+
 export const CLIPS = [...GAITS.map(([name]) => name), ...SINGLES];
 
 // 'dead', 'air', 'swim' or 'ground', checked in that order. `inWater` says whether the
@@ -68,6 +78,17 @@ export function makeAnimator({ group, mixer, clips }) {
   // These always sum to 1; with less, three.js would mix in the bind pose.
   const fades = Object.fromEntries([LOCOMOTION, ...SINGLES].map((name) => [name, 0]));
   fades[LOCOMOTION] = 1;
+
+  const attackActions = Object.fromEntries(
+    Object.values(ATTACK_CLIPS).map((name) => {
+      const action = mixer.clipAction(THREE.AnimationClip.findByName(clips, name));
+      action.setLoop(THREE.LoopOnce, 1);
+      action.clampWhenFinished = true;
+      action.setEffectiveWeight(0);
+      return [name, action];
+    }),
+  );
+  let swing = null; // {action, time}
 
   let current = LOCOMOTION;
   let state = 'ground';
@@ -114,7 +135,30 @@ export function makeAnimator({ group, mixer, clips }) {
     }
   }
 
+  // Overlay weight of the swing: fades in, holds, fades out at the end of the clip.
+  function swingWeight(dt) {
+    if (!swing) return 0;
+    swing.time += dt;
+    const left = swing.action.getClip().duration - swing.time;
+    if (left <= 0) {
+      swing.action.setEffectiveWeight(0);
+      swing.action.stop();
+      swing = null;
+      return 0;
+    }
+    return Math.min(1, swing.time / ATTACK_IN, left / ATTACK_OUT);
+  }
+
   return {
+    // Plays the attack clip for `weapon` ('fists', 'knife', 'spear' or 'bow') once.
+    attack(weapon) {
+      const name = ATTACK_CLIPS[weapon] ?? ATTACK_CLIPS.fists;
+      swing?.action.stop();
+      const action = attackActions[name];
+      action.reset().play();
+      action.setEffectiveWeight(0);
+      swing = { action, time: 0 };
+    },
     update(tribute, inWater, frameDt) {
       const dt = Math.min(frameDt, MAX_FRAME);
       const { x, z } = group.position;
@@ -131,8 +175,15 @@ export function makeAnimator({ group, mixer, clips }) {
 
       const weights = locomotionWeights(speed);
       pace(weights);
-      for (const [name] of GAITS) actions[name].weight = fades[LOCOMOTION] * weights[name];
-      for (const name of SINGLES) actions[name].weight = fades[name];
+      // The swing takes over part of the body's weight; a dead tribute does not swing.
+      if (state === 'dead' && swing) {
+        swing.action.stop();
+        swing = null;
+      }
+      const over = swingWeight(dt);
+      for (const [name] of GAITS) actions[name].weight = (1 - over) * fades[LOCOMOTION] * weights[name];
+      for (const name of SINGLES) actions[name].weight = (1 - over) * fades[name];
+      if (swing) swing.action.setEffectiveWeight(over);
 
       const depth = state === 'swim' ? -SWIM_DROP : 0;
       const sink = (SWIM_DROP * dt) / FADE;

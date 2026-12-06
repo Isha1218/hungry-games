@@ -7,6 +7,7 @@ import { makePlatforms } from './platforms.js';
 import { makeSky } from './sky.js';
 import { makeTerrain } from './terrain.js';
 import { makeWater } from './water.js';
+import { attachWeapon, makeArrowMesh } from './weapons.js';
 
 // ez-tree is large, so it downloads behind the loading screen instead of delaying it.
 const treesModule = import('./trees.js');
@@ -53,6 +54,34 @@ export async function makeScene(state, renderer, assets, rng) {
   const figures = state.tributes.map((t) => makeCharacter(assets, { district: t.district }));
   scene.add(...figures.map((f) => shade(f.group)));
 
+  // Holds each tribute's equipped weapon and draws the arrows in flight.
+  const arrowGroup = new THREE.Group();
+  scene.add(arrowGroup);
+  const arrowMeshes = new Map();
+  const arrowTemplate = makeArrowMesh();
+  const sync = (s) => {
+    s.tributes.forEach((t, i) => {
+      const kind = t.alive && t.equip != null ? (t.inv[t.equip]?.kind ?? null) : null;
+      if ((figures[i].weaponKind ?? null) !== kind) shade(attachWeapon(figures[i], kind) ?? new THREE.Group());
+    });
+    const live = new Set(s.arrows.map((a) => a.id));
+    for (const [id, mesh] of arrowMeshes) {
+      if (live.has(id)) continue;
+      arrowGroup.remove(mesh);
+      arrowMeshes.delete(id);
+    }
+    for (const a of s.arrows) {
+      let mesh = arrowMeshes.get(a.id);
+      if (!mesh) {
+        mesh = arrowTemplate.clone();
+        arrowMeshes.set(a.id, mesh);
+        arrowGroup.add(mesh);
+      }
+      mesh.position.set(a.x, a.y, a.z);
+      mesh.rotation.y = Math.atan2(a.dx, a.dz);
+    }
+  };
+
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
 
   const resize = () => {
@@ -73,5 +102,5 @@ export async function makeScene(state, renderer, assets, rng) {
     renderer.render(scene, camera);
   };
 
-  return { canvas: renderer.domElement, camera, items, figures, render };
+  return { canvas: renderer.domElement, camera, items, figures, sync, render };
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { CLIPS, locomotionWeights, makeAnimator, pickState } from './animation.js';
+import { ATTACK_CLIPS, CLIPS, locomotionWeights, makeAnimator, pickState } from './animation.js';
 
 const DT = 1 / 60;
 const DURATIONS = { Walk_Loop: 4 / 3, Jog_Fwd_Loop: 0.93, Sprint_Loop: 2 / 3, Jump_Start: 4 / 3 };
@@ -49,7 +49,7 @@ describe('makeAnimator', () => {
     const model = new THREE.Group();
     const group = new THREE.Group().add(model);
     const mixer = new THREE.AnimationMixer(model);
-    const clips = CLIPS.map((name) => new THREE.AnimationClip(name, DURATIONS[name] ?? 1.25, []));
+    const clips = [...CLIPS, ...Object.values(ATTACK_CLIPS)].map((name) => new THREE.AnimationClip(name, DURATIONS[name] ?? 1.25, []));
     const animator = makeAnimator({ group, mixer, clips });
     const action = (name) => mixer.clipAction(clips.find((c) => c.name === name));
     const weight = (name) => action(name).getEffectiveWeight();
@@ -174,5 +174,23 @@ describe('makeAnimator', () => {
     expect(weight('Death01')).toBe(1);
     expect(action('Death01').time).toBe(action('Death01').getClip().duration);
     expect(model.position.y).toBe(0);
+  });
+
+  it('plays the attack clip once, weights it over locomotion and ends back on it', () => {
+    const { animator, tribute, group, action, weight } = setup();
+    const swing = action('Sword_Attack');
+    animator.update(tribute, false, DT);
+    animator.attack('knife');
+    animator.update(tribute, false, DT);
+    animator.update(tribute, false, DT);
+    animator.update(tribute, false, DT);
+    animator.update(tribute, false, DT);
+    animator.update(tribute, false, DT);
+    expect(swing.getEffectiveWeight()).toBeCloseTo(1);
+    expect(weight('Idle_Loop')).toBeCloseTo(0);
+    for (let i = 0; i < 120; i++) animator.update(tribute, false, DT);
+    expect(swing.isRunning()).toBe(false);
+    expect(weight('Idle_Loop')).toBeCloseTo(1);
+    expect(group).toBeDefined();
   });
 });
