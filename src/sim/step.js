@@ -1,4 +1,5 @@
-import { pickup, useItem } from './items.js';
+import { pickup, useItem, dropAll } from './items.js';
+import { attack, tickArrows } from './combat.js';
 import { tickCountdown } from './countdown.js';
 import { moveTribute } from './movement.js';
 import { tickSurvival } from './survival.js';
@@ -21,7 +22,23 @@ export function step(state, intents, rng, dt) {
     if (intent.pickup) add(pickup(t, items));
     if (intent.use !== null) add(useItem(t, intent.use));
   }
+  const attackers = tributes.filter((t) => t.alive);
+  for (const t of tributes) t.cooldown = Math.max(0, t.cooldown - dt);
+  for (const t of attackers) {
+    const intent = intentOf(t);
+    if (intent.attack) events.push(...attack(t, intent.aim ?? t.yaw, state));
+  }
+  events.push(...tickArrows(state, dt));
   for (const t of tributes) events.push(...tickSurvival(t, dt));
+  for (const t of tributes) if (!t.alive && (t.inv.some(Boolean) || t.equip != null)) dropAll(t, state);
+
+  if (state.phase === 'fight' && state.winner === null) {
+    const living = tributes.filter((t) => t.alive);
+    if (living.length === 1) {
+      state.winner = living[0].id;
+      events.push({ type: 'win', id: state.winner });
+    }
+  }
 
   state.time += dt;
   return events;
