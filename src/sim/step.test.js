@@ -75,3 +75,25 @@ describe('step', () => {
     expect(state.items).toHaveLength(1);
   });
 });
+
+describe('all-bot matches', () => {
+  it.each([1, 2, 3])('seed %i runs 20 sim minutes', async (seed) => {
+    const { botIntent } = await import('./bots.js');
+    const state = makeState(seed);
+    const rng = makeRng(seed);
+    const causes = ['starvation', 'platform', 'fists', 'knife', 'spear', 'bow'];
+    const events = [];
+    for (let i = 0; i < 24000; i++) {
+      const given = {};
+      for (const t of state.tributes) given[t.id] = botIntent(state, t, rng);
+      events.push(...step(state, given, rng, DT));
+    }
+    expect(events.filter((e) => e.type === 'win').length).toBeLessThanOrEqual(1);
+    const deaths = events.filter((e) => e.type === 'death');
+    expect(deaths.length).toBeGreaterThan(0);
+    expect(deaths.every((e) => causes.includes(e.cause))).toBe(true);
+    for (const t of state.tributes) {
+      expect(Number.isFinite(t.pos.x + t.pos.y + t.pos.z)).toBe(true);
+    }
+  }, 120000);
+});
