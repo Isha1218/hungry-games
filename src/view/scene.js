@@ -5,6 +5,7 @@ import { makeGrass } from './grass.js';
 import { makeItems, makeStockpileMarker } from './items.js';
 import { makeSky } from './sky.js';
 import { makeTerrain, makeTrees } from './terrain.js';
+import { makeWater } from './water.js';
 
 // Lets every mesh under `object` receive shadows, and cast them unless `cast` is false.
 function shade(object, cast = true) {
@@ -34,6 +35,9 @@ export async function makeScene(state, renderer, assets, seed) {
   // Grass casts no shadows: it is too much geometry to draw twice.
   scene.add(shade(grass.group, false));
 
+  const water = makeWater(grid, assets.textures, sky);
+  if (water.mesh) scene.add(shade(water.mesh, false));
+
   // In the order of state.tributes.
   const figures = state.tributes.map((t) => makeCharacter(assets, { district: t.district }));
   scene.add(...figures.map((f) => shade(f.group)));
@@ -50,7 +54,9 @@ export async function makeScene(state, renderer, assets, seed) {
 
   const render = () => {
     sky.follow(figures[0].group.position);
-    grass.update(camera.position, performance.now() / 1000);
+    const time = performance.now() / 1000;
+    grass.update(camera.position, time);
+    water.update(time);
     renderer.render(scene, camera);
   };
 

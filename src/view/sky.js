@@ -55,7 +55,8 @@ function skyEnvironment(renderer) {
 }
 
 // Adds the sky, fog, fill light and shadow-casting sun to `scene`.
-// `follow(pos)` keeps the shadowed square centred on `pos`.
+// `follow(pos)` keeps the shadowed square centred on `pos`; `environment` is the
+// prefiltered sky map, for materials that reflect it at their own strength.
 export function makeSky(scene, renderer) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -86,5 +87,5 @@ export function makeSky(scene, renderer) {
     sun.position.copy(sun.target.position).addScaledVector(SUN_DIRECTION, SUN_DISTANCE);
   };
   follow(new THREE.Vector3());
-  return { sun, follow };
+  return { sun, follow, environment: scene.environment };
 }

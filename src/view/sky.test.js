@@ -38,10 +38,11 @@ describe('sky', () => {
   });
 
   it('adds the sky, fog, environment and shadows', () => {
-    const { scene, renderer, sun } = setup();
+    const { scene, renderer, sun, environment } = setup();
     expect(renderer.shadowMap.enabled).toBe(true);
     expect(scene.children.some((c) => c.isSky)).toBe(true);
     expect(scene.environment).not.toBeNull();
+    expect(environment).toBe(scene.environment);
     expect(scene.environmentIntensity).toBe(0.3);
     expect(scene.fog.density).toBe(0.012);
     expect(sun.castShadow).toBe(true);
