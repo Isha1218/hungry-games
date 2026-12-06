@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { makeFigure } from './figure.js';
+import { makeItems, makeStockpileMarker } from './items.js';
 import { makeSky } from './sky.js';
-import { makeGrass, makeItems, makeStockpileMarker, makeTerrain, makeTrees } from './terrain.js';
+import { makeGrass, makeTerrain, makeTrees } from './terrain.js';
 
 // Lets every mesh under `object` receive shadows, and cast them unless `cast` is false.
 function shade(object, cast = true) {
@@ -20,9 +21,9 @@ export async function makeScene(state, renderer, assets) {
   const scene = new THREE.Scene();
   const sky = makeSky(scene, renderer);
 
-  const items = makeItems(grid, state.items);
+  const items = makeItems(grid, state.items, assets);
   scene.add(
-    shade(makeTerrain(grid), false),
+    shade(makeTerrain(grid, assets.textures), false),
     ...[makeTrees(grid), makeGrass(grid), makeStockpileMarker(grid), items.group].map((o) => shade(o)),
   );
 
