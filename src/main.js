@@ -2,12 +2,14 @@
 import * as THREE from 'three';
 import { makeInput } from './input.js';
 import { makeFixedStep } from './loop.js';
+import { TERRAIN, cellAt } from './sim/grid.js';
 import { makeRng } from './sim/rng.js';
 import { makeState } from './sim/state.js';
 import { step } from './sim/step.js';
 import { STRINGS } from './sim/strings.js';
 import { makeHud, restartOnKey } from './ui/hud.js';
 import { makeLoading } from './ui/loading.js';
+import { makeAnimator } from './view/animation.js';
 import { loadAssets } from './view/assets.js';
 import { lockPointer, makeFollowCamera } from './view/camera.js';
 import { NoWebGL2, makeRenderer } from './view/renderer.js';
@@ -62,17 +64,15 @@ async function main() {
     view.items.sync(state.items);
   });
 
-  // Only the idle clip plays for now.
-  for (const { mixer, clips } of view.figures) {
-    mixer.clipAction(THREE.AnimationClip.findByName(clips, 'Idle_Loop')).play();
-  }
+  const animators = view.figures.map(makeAnimator);
+  const inWater = ({ pos }) => state.grid.terrain[cellAt(state.grid, pos.x, pos.z)] === TERRAIN.water;
 
   function draw(alpha, dt) {
     state.tributes.forEach((t, i) => {
-      const { group, mixer } = view.figures[i];
+      const { group } = view.figures[i];
       group.position.lerpVectors(previous[i], t.pos, alpha);
       group.rotation.y = t.yaw;
-      mixer.update(dt);
+      animators[i].update(t, inWater(t), dt);
     });
     orbit.follow(view.figures[0].group.position);
     view.render();

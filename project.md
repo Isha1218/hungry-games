@@ -38,6 +38,7 @@ A pure simulation steps 20 times a second; the view and HUD only read its state 
 | src/view/water.js | rippling water surface that reflects the sky |
 | src/view/items.js | item meshes and the stockpile marker |
 | src/view/character.js | tribute model: district-tinted ranger with a head cut from the base body, hair and brows |
+| src/view/animation.js | picks and crossfades the tribute's clips: gaits by speed, jump, swim, death |
 | src/view/camera.js | follow camera and pointer lock |
 | src/ui/loading.js | loading screen with progress bar and failure message |
 | src/ui/hud.js | health and hunger bars, slots, seed label, death overlay, R to restart |
