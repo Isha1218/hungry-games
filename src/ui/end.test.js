@@ -19,6 +19,11 @@ describe('end screens', () => {
     expect(t).toContain(STRINGS.restart);
   });
 
+  it('lose screen names the killer', () => {
+    const t = texts(showEnd(makeNode(), { won: false, cause: 'bow', killerDistrict: 5, killerName: 'Rowan', place: 7, kills: 2, time: 90 }));
+    expect(t).toContain(`${STRINGS.killedByName} Rowan · ${STRINGS.district} 5`);
+  });
+
   it('platform death reads as too early', () => {
     const t = texts(showEnd(makeNode(), { won: false, cause: 'platform', killerDistrict: null, place: 24, kills: 0, time: 3 }));
     expect(t).toContain('You left your platform too early');
