@@ -3,7 +3,7 @@
 ## Overview
 Single-player 3D battle royale in the browser. You and 23 AI tributes fight in an arena until one survives. Gamemakers (not a shrinking zone) add mutts, fires and other dangers. Built with agentflow.
 
-Playable now (m1): explore a seeded arena, pick up and use food and medicine, and avoid starving. The other tributes and Gamemakers come in later milestones.
+Playable now (m2): explore a seeded, semi-realistic arena (textured terrain, pines, grass, water, sky) as an animated ranger, pick up and use food and medicine, and avoid starving. The other tributes and Gamemakers come in later milestones.
 
 ## Tech Stack
 Three.js for rendering, ez-tree for pines, Vite for dev and build, Vitest for game-logic tests. Plain JavaScript (ES modules).
@@ -43,12 +43,13 @@ A pure simulation steps 20 times a second; the view and HUD only read its state 
 | src/view/animation.js | picks and crossfades the tribute's clips: gaits by speed, jump, swim, death |
 | src/view/camera.js | follow camera and pointer lock |
 | src/ui/loading.js | loading screen with progress bar and failure message |
+| src/ui/fps.js | frame-rate overlay (average and median), shown only with `?fps` |
 | src/ui/hud.js | health and hunger bars, slots, seed label, death overlay, R to restart |
 | src/**/*.test.js | Vitest tests, next to the code they cover |
 | .agentflow/ | agentflow config, pipeline and runs |
 | .github/workflows/test.yml | CI: job `test` runs npm test and build |
 
 ## How to Run
-- `npm install`, then `npm run dev` and open the printed URL (add `?seed=42` for a fixed map)
+- `npm install`, then `npm run dev` and open the printed URL (add `?seed=42` for a fixed map, `&fps` for a frame-rate overlay)
 - WASD move, Shift sprint, Space jump, click then mouse to look, E pick up, 1–4 use, R restart after death
 - `npm test` runs the tests; `npm run build` builds
