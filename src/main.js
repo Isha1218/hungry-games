@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { makeInput } from './input.js';
 import { makeFixedStep } from './loop.js';
 import { TERRAIN, cellAt } from './sim/grid.js';
+import { botIntents } from './sim/bots.js';
 import { makeRng } from './sim/rng.js';
 import { makeState } from './sim/state.js';
 import { step } from './sim/step.js';
@@ -61,7 +62,11 @@ async function main() {
   let previous = state.tributes.map((t) => ({ ...t.pos }));
   const advance = makeFixedStep((dt) => {
     previous = state.tributes.map((t) => ({ ...t.pos }));
-    step(state, { [player.id]: input.intent(orbit.yaw) }, rng, dt);
+    // The match is over when the player dies or someone wins.
+    if (!player.alive || state.winner !== null) return;
+    const intents = { ...botIntents(state, rng), [player.id]: input.intent(orbit.yaw) };
+    const events = step(state, intents, rng, dt);
+    view.onEvents?.(events);
     view.items.sync(state.items);
   });
 
@@ -69,8 +74,9 @@ async function main() {
   const inWater = ({ pos }) => state.grid.terrain[cellAt(state.grid, pos.x, pos.z)] === TERRAIN.water;
 
   function draw(alpha, dt) {
-    state.tributes.forEach((t, i) => {
-      const { group } = view.figures[i];
+    // Until t8 builds all 24 characters, only the first few have figures.
+    view.figures.forEach(({ group }, i) => {
+      const t = state.tributes[i];
       group.position.lerpVectors(previous[i], t.pos, alpha);
       group.rotation.y = t.yaw;
       animators[i].update(t, inWater(t), dt);
