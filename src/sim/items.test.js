@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TERRAIN, cellAt, makeGrid } from './grid.js';
-import { ITEMS, pickup, scatterItems, useItem } from './items.js';
+import { ITEMS, dropAll, pickup, scatterItems, useItem } from './items.js';
 import { makeRng } from './rng.js';
 
 const scatter = (seed) => {
@@ -126,5 +126,76 @@ describe('useItem', () => {
     expect(useItem(dead, 1)).toBeUndefined();
     expect(dead.hunger).toBe(50);
     expect(dead.inv[1]).not.toBeNull();
+  });
+});
+
+describe('weapons', () => {
+  const weapon = (id, kind, x = 10) => ({ id, kind, x, z: 10 });
+
+  it('scatters the weapon counts', () => {
+    for (const seed of SEEDS.slice(0, 5)) {
+      const { items } = scatter(seed);
+      const center = items.filter(inCenter);
+      const rest = items.filter((i) => !inCenter(i));
+      expect(['knife', 'spear', 'bow'].map((k) => count(center, k))).toEqual([4, 3, 3]);
+      expect(['knife', 'spear', 'bow'].map((k) => count(rest, k))).toEqual([6, 4, 3]);
+    }
+  });
+
+  it('equips the first weapon picked up, not later ones', () => {
+    const t = tribute({ equip: null });
+    pickup(t, [weapon(1, 'knife')]);
+    expect(t.equip).toBe(0);
+    pickup(t, [weapon(2, 'bow')]);
+    expect(t.equip).toBe(0);
+  });
+
+  it('does not equip food', () => {
+    const t = tribute({ equip: null });
+    pickup(t, [food(1, 10)]);
+    expect(t.equip).toBeNull();
+  });
+
+  it('use equips, switches and unequips without consuming', () => {
+    const t = tribute({ equip: null, inv: [weapon(1, 'knife'), weapon(2, 'spear'), null, null] });
+    expect(useItem(t, 0)).toMatchObject({ type: 'equip', equipped: true });
+    expect(t.equip).toBe(0);
+    useItem(t, 1);
+    expect(t.equip).toBe(1);
+    expect(useItem(t, 1)).toMatchObject({ equipped: false });
+    expect(t.equip).toBeNull();
+    expect(t.inv[0]).not.toBeNull();
+    expect(t.inv[1]).not.toBeNull();
+  });
+});
+
+describe('dropAll', () => {
+  it('drops everything with unique new ids and clears equip', () => {
+    const { grid, items } = scatter(1);
+    const state = { grid, items, nextItemId: items.length };
+    const before = items.length;
+    const t = tribute({
+      pos: { x: 128, y: 0, z: 128 },
+      equip: 0,
+      inv: [{ id: 1, kind: 'knife' }, { id: 2, kind: 'food' }, null, { id: 3, kind: 'bow' }],
+    });
+    dropAll(t, state);
+    expect(t.inv).toEqual([null, null, null, null]);
+    expect(t.equip).toBeNull();
+    expect(items).toHaveLength(before + 3);
+    expect(new Set(items.map((i) => i.id)).size).toBe(items.length);
+    expect(state.nextItemId).toBe(before + 3);
+  });
+
+  it('moves drops off tree and water cells', () => {
+    const { grid, items } = scatter(1);
+    const water = grid.terrain.indexOf(TERRAIN.water);
+    const x = ((water % grid.size) + 0.5) * grid.cell;
+    const z = (Math.floor(water / grid.size) + 0.5) * grid.cell;
+    const state = { grid, items: [], nextItemId: 100 };
+    dropAll(tribute({ pos: { x, y: 0, z }, inv: [{ id: 1, kind: 'food' }, null, null, null] }), state);
+    const c = cellAt(grid, state.items[0].x, state.items[0].z);
+    expect(grid.terrain[c]).not.toBe(TERRAIN.water);
+    expect(grid.tree[c]).toBe(0);
   });
 });

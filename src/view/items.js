@@ -58,6 +58,11 @@ function groundNormal(grid, x, z) {
 export function makeItems(grid, items, assets) {
   const group = new THREE.Group();
   const models = { food: makeRationPack(), medicine: assets.gltf[MEDICAL_BOX].scene };
+  // Placeholder for weapon items until the procedural weapon meshes land.
+  const weaponBox = new THREE.Mesh(
+    new THREE.BoxGeometry(0.1, 0.1, 0.8),
+    new THREE.MeshStandardMaterial({ color: 0x888888 }),
+  );
   const up = new THREE.Vector3(0, 1, 0);
   const meshes = new Map();
   const sync = (current) => {
@@ -70,7 +75,7 @@ export function makeItems(grid, items, assets) {
     for (const { id, kind, x, z } of current) {
       if (meshes.has(id)) continue;
       // Clones share the model's geometry and materials.
-      const mesh = models[kind].clone();
+      const mesh = (models[kind] ?? weaponBox).clone();
       mesh.position.set(x, heightAt(grid, x, z), z);
       mesh.quaternion.setFromUnitVectors(up, groundNormal(grid, x, z));
       mesh.rotateY(id * 2.4);
