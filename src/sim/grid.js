@@ -1,20 +1,31 @@
 // A square of size×size cells. Cell (cx, cz) is at index cz*size+cx; corner
 // (ix, iz) of the height field is at iz*(size+1)+ix. World x and z are in meters.
-export const TERRAIN = { open: 0, forest: 1, water: 2, grass: 3 };
+export const TERRAIN = { open: 0, forest: 1, water: 2, grass: 3, shallow: 4, ice: 5, bridge: 6 };
+export const ZONE = { meadow: 0, pine: 1, snow: 2, desert: 3, marsh: 4, ruins: 5 };
+export const PROP = {
+  none: 0, pine: 1, snowPine: 2, rock: 3, wall: 4, cactus: 5,
+  quiver: 6, deadTree: 7, bush: 8, reed: 9, crate: 10, horn: 11,
+};
+export const COVER = { none: 0, grass: 1, bush: 2, rock: 3, cave: 4 };
 export const WATER_LEVEL = 0;
 
-const SIZE = 128;
+export const SIZE = 256;
 const CELL = 2;
 const CORNERS = SIZE + 1;
-const MAX_HEIGHT = 12;
-const WATER_SHARE = 0.18; // share of corners at water level
-const FOREST_SHARE = 0.35;
+const MID = SIZE / 2;
+const MAX_HEIGHT = 14;
+const WATER_SHARE = 0.05; // share of corners at water level
+const FOREST_SHARE = 0.55; // of the pine and snow cells
 const GRASS_SHARE = 0.25; // of the land that is not forest
 const TREE_CHANCE = 0.3; // per forest cell
-const CENTER_FROM = SIZE / 2 - 4;
-const CENTER_TO = SIZE / 2 + 4; // exclusive for cells, inclusive for corners
+const CENTER_FROM = MID - 4;
+const CENTER_TO = MID + 4; // exclusive for cells, inclusive for corners
 const CENTER_MIN_HEIGHT = 1;
-const BLEND = 10; // corners over which the flat center eases into the hills
+const BLEND = 14; // corners over which the flat center eases into the hills
+const MEADOW_RADIUS = 45; // m
+const SECTOR_ORDER = [ZONE.pine, ZONE.snow, ZONE.ruins, ZONE.desert, ZONE.marsh];
+const BORDER_NOISE = (12 * Math.PI) / 180;
+const GULLY_DEPTH = 0.45; // share of height a gully can remove
 
 const smooth = (t) => t * t * (3 - 2 * t);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -40,7 +51,8 @@ function valueNoise(rng, scale) {
 }
 
 function makeHeights(rng) {
-  const octaves = [[valueNoise(rng, 32), 1], [valueNoise(rng, 16), 0.5], [valueNoise(rng, 8), 0.2]];
+  const octaves = [[valueNoise(rng, 64), 1], [valueNoise(rng, 32), 0.5], [valueNoise(rng, 16), 0.2]];
+  const ridge = valueNoise(rng, 40);
   const raw = new Float64Array(CORNERS * CORNERS);
   for (let iz = 0; iz < CORNERS; iz++) {
     for (let ix = 0; ix < CORNERS; ix++) {
@@ -54,37 +66,78 @@ function makeHeights(rng) {
   const height = Float32Array.from(raw, (v) =>
     v > level ? ((v - level) / (top - level)) * MAX_HEIGHT : WATER_LEVEL);
 
-  const mid = SIZE / 2;
-  const centerHeight = Math.max(height[mid * CORNERS + mid], CENTER_MIN_HEIGHT);
+  // Ridged noise cuts gullies: deepest along the lines where the noise crosses 0.5.
+  for (let iz = 0; iz < CORNERS; iz++) {
+    for (let ix = 0; ix < CORNERS; ix++) {
+      const i = iz * CORNERS + ix;
+      if (height[i] === WATER_LEVEL) continue;
+      const line = 1 - Math.abs(ridge(ix, iz) * 2 - 1);
+      height[i] *= 1 - GULLY_DEPTH * line ** 4;
+      if (height[i] < 0.05) height[i] = 0.05; // a gully is never water
+    }
+  }
+
+  const centerHeight = Math.max(height[MID * CORNERS + MID], CENTER_MIN_HEIGHT);
   const outside = (i) => Math.max(CENTER_FROM - i, i - CENTER_TO, 0);
   for (let iz = 0; iz < CORNERS; iz++) {
     for (let ix = 0; ix < CORNERS; ix++) {
-      const d = Math.hypot(outside(ix), outside(iz));
-      if (d >= BLEND) continue;
       const i = iz * CORNERS + ix;
-      height[i] = lerp(centerHeight, height[i], smooth(d / BLEND));
+      const d = Math.hypot(outside(ix), outside(iz));
+      if (d < BLEND) height[i] = lerp(centerHeight, height[i], smooth(d / BLEND));
+      // The meadow is dry land.
+      const r = Math.hypot(ix - MID, iz - MID) * CELL;
+      if (r <= MEADOW_RADIUS + CELL) height[i] = Math.max(height[i], 0.3);
     }
   }
   return height;
 }
 
+// Zone sectors: five 72° wedges in a fixed clockwise order, rotated by the seed,
+// with each border moved by smooth noise of up to ±12°. The meadow covers the centre.
+function makeZones(rng) {
+  const rotation = rng() * Math.PI * 2;
+  const harmonics = [1, 2, 3].map((k) => ({ k: k * 2, phase: rng() * Math.PI * 2, w: 1 / k }));
+  const wsum = harmonics.reduce((a, h) => a + h.w, 0);
+  const wobble = (a) =>
+    (harmonics.reduce((s, h) => s + Math.sin(h.k * a + h.phase) * h.w, 0) / wsum) * BORDER_NOISE;
+  const zone = new Uint8Array(SIZE * SIZE);
+  const sector = (Math.PI * 2) / 5;
+  for (let cz = 0; cz < SIZE; cz++) {
+    for (let cx = 0; cx < SIZE; cx++) {
+      const dx = (cx + 0.5) * CELL - MID * CELL;
+      const dz = (cz + 0.5) * CELL - MID * CELL;
+      if (Math.hypot(dx, dz) <= MEADOW_RADIUS) continue; // meadow = 0
+      // Angle grows clockwise as seen from above with z pointing down the screen.
+      const a = Math.atan2(dz, dx);
+      const t = (((a - rotation + wobble(a)) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      zone[cz * SIZE + cx] = SECTOR_ORDER[Math.min(4, Math.floor(t / sector))];
+    }
+  }
+  return zone;
+}
+
 export function makeGrid(rng) {
   const height = makeHeights(rng);
+  const zone = makeZones(rng);
   const terrain = new Uint8Array(SIZE * SIZE); // all open
   const tree = new Uint8Array(SIZE * SIZE);
 
-  const forestNoise = valueNoise(rng, 12);
-  const grassNoise = valueNoise(rng, 6);
+  const forestNoise = valueNoise(rng, 24);
+  const grassNoise = valueNoise(rng, 12);
   const forest = new Float64Array(SIZE * SIZE);
   const grass = new Float64Array(SIZE * SIZE);
+  const wooded = (i) => zone[i] === ZONE.pine || zone[i] === ZONE.snow;
+  const woodNoise = [];
   for (let cz = 0; cz < SIZE; cz++) {
     for (let cx = 0; cx < SIZE; cx++) {
-      forest[cz * SIZE + cx] = forestNoise(cx, cz);
-      grass[cz * SIZE + cx] = grassNoise(cx, cz);
+      const i = cz * SIZE + cx;
+      forest[i] = forestNoise(cx, cz);
+      grass[i] = grassNoise(cx, cz);
+      if (wooded(i)) woodNoise.push(forest[i]);
     }
   }
   // Thresholds are quantiles, so every map gets every terrain type.
-  const forestFrom = quantile(forest, 1 - FOREST_SHARE);
+  const forestFrom = quantile(woodNoise, 1 - FOREST_SHARE);
   const grassFrom = quantile(grass, 1 - GRASS_SHARE);
 
   const inCenter = (c) => c >= CENTER_FROM && c < CENTER_TO;
@@ -96,7 +149,9 @@ export function makeGrid(rng) {
       const wet = [c, c + 1, c + CORNERS, c + CORNERS + 1].every((k) => height[k] === WATER_LEVEL);
       if (wet) {
         terrain[i] = TERRAIN.water;
-      } else if (forest[i] > forestFrom) {
+      } else if (zone[i] === ZONE.meadow) {
+        terrain[i] = TERRAIN.grass;
+      } else if (wooded(i) && forest[i] > forestFrom) {
         terrain[i] = TERRAIN.forest;
         if (rng() < TREE_CHANCE) tree[i] = 1;
       } else if (grass[i] > grassFrom) {
@@ -104,7 +159,17 @@ export function makeGrid(rng) {
       }
     }
   }
-  return { size: SIZE, cell: CELL, terrain, tree, height };
+  return {
+    size: SIZE, cell: CELL, terrain, tree, height, zone,
+    prop: new Uint8Array(SIZE * SIZE),
+    cover: new Uint8Array(SIZE * SIZE),
+    horn: { x: MID * CELL, z: MID * CELL, yaw: rng() * Math.PI * 2 },
+  };
+}
+
+export function zoneAt(grid, x, z) {
+  const at = (v) => clamp(Math.floor(v / grid.cell), 0, grid.size - 1);
+  return grid.zone[at(z) * grid.size + at(x)];
 }
 
 // Index into terrain and tree. Positions outside the arena use the nearest edge cell.

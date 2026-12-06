@@ -107,9 +107,10 @@ describe('makeDecor', () => {
   });
 
   it('hides chunks out of range', () => {
-    const cam = { x: 0, z: 0 };
+    const first = meshes('fern')[0].userData;
+    const cam = { x: first.x, z: first.z };
     decor.update(cam);
-    const nearest = ({ userData: { x, z } }) => Math.hypot(x, z);
+    const nearest = ({ userData: { x, z } }) => Math.hypot(x - cam.x, z - cam.z);
     for (const mesh of decor.group.children) {
       expect(mesh.visible).toBe(nearest(mesh) <= DECOR[mesh.userData.kind].range);
     }

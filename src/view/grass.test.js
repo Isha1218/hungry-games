@@ -35,8 +35,8 @@ describe('grassSpots', () => {
     expect(sparse.length).toBeGreaterThan(0);
     expect(sparse.length).toBeLessThan(cellsOf(TERRAIN.open) / 2);
     expect(sparse.every((s) => terrainAt(s) === TERRAIN.open)).toBe(true);
-    const shortest = Math.min(...spots.filter((s) => s.tall).map((s) => s.scale));
-    expect(Math.max(...sparse.map((s) => s.scale))).toBeLessThan(shortest);
+    const shortest = spots.filter((s) => s.tall).reduce((m, s) => Math.min(m, s.scale), Infinity);
+    expect(sparse.reduce((m, s) => Math.max(m, s.scale), 0)).toBeLessThan(shortest);
   });
 
   it('puts none in water or forest', () => {

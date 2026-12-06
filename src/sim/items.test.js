@@ -9,7 +9,7 @@ const scatter = (seed) => {
   return { grid, items: scatterItems(grid, rng) };
 };
 const SEEDS = Array.from({ length: 20 }, (_, i) => i);
-const inCenter = ({ x, z }) => x >= 120 && x < 136 && z >= 120 && z < 136;
+const inCenter = ({ x, z }) => x >= 248 && x < 264 && z >= 248 && z < 264;
 const count = (items, kind) => items.filter((i) => i.kind === kind).length;
 
 const tribute = (over) => ({
