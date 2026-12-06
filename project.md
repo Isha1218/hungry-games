@@ -6,7 +6,7 @@ Single-player 3D battle royale in the browser. You and 23 AI tributes fight in a
 Playable now (m1): explore a seeded arena, pick up and use food and medicine, and avoid starving. The other tributes and Gamemakers come in later milestones.
 
 ## Tech Stack
-Three.js for rendering, Vite for dev and build, Vitest for game-logic tests. Plain JavaScript (ES modules).
+Three.js for rendering, ez-tree for pines, Vite for dev and build, Vitest for game-logic tests. Plain JavaScript (ES modules).
 
 ## Architecture
 A pure simulation steps 20 times a second; the view and HUD only read its state and events.
@@ -33,7 +33,8 @@ A pure simulation steps 20 times a second; the view and HUD only read its state 
 | src/view/assets.js | art file list; downloads with progress, then parses models and textures |
 | src/view/scene.js | Three.js scene and camera |
 | src/view/sky.js | sky, fog, fill light, environment map and the sun with following shadows |
-| src/view/terrain.js | textured ground with splat blending and lake bed; placeholder trees and grass |
+| src/view/terrain.js | textured ground with splat blending and lake bed; placeholder grass |
+| src/view/trees.js | instanced ez-tree pines with near and far LODs |
 | src/view/water.js | rippling water surface that reflects the sky |
 | src/view/items.js | item models (medical box, ration pack) and the stockpile marker |
 | src/view/character.js | tribute model: district-tinted ranger with a head cut from the base body, hair and brows |

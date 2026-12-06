@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { TERRAIN, heightAt } from '../sim/grid.js';
 import { makeState } from '../sim/state.js';
 import { ASSETS } from './assets.js';
-import { bedHeights, makeGrass, makeTerrain, makeTrees, splatWeights } from './terrain.js';
+import { bedHeights, makeGrass, makeTerrain, splatWeights } from './terrain.js';
 
 const { grid } = makeState(42);
 const count = (values, wanted) => values.filter((v) => v === wanted).length;
@@ -118,12 +118,6 @@ describe('terrain mesh', () => {
     used.push(...Object.values(shader.uniforms).map((u) => u.value).filter((v) => v.isTexture));
     const ground = Object.entries(textures).filter(([path]) => path !== 'textures/waternormals.jpg');
     expect(new Set(used)).toEqual(new Set(ground.map(([, texture]) => texture)));
-  });
-});
-
-describe('tree view', () => {
-  it('draws each tree', () => {
-    for (const part of makeTrees(grid).children) expect(part.count).toBe(count(grid.tree, 1));
   });
 });
 
