@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { makeFigure } from './figure.js';
+import { makeCharacter } from './character.js';
 import { makeItems, makeStockpileMarker } from './items.js';
 import { makeSky } from './sky.js';
 import { makeGrass, makeTerrain, makeTrees } from './terrain.js';
@@ -14,7 +14,7 @@ function shade(object, cast = true) {
   return object;
 }
 
-// Builds the camera, arena and tribute figures, drawn by `renderer` from makeRenderer.
+// Builds the camera, arena and tribute characters, drawn by `renderer` from makeRenderer.
 // `assets` is what loadAssets resolved to.
 export async function makeScene(state, renderer, assets) {
   const { grid } = state;
@@ -28,7 +28,7 @@ export async function makeScene(state, renderer, assets) {
   );
 
   // In the order of state.tributes.
-  const figures = state.tributes.map((t) => makeFigure(t.district));
+  const figures = state.tributes.map((t) => makeCharacter(assets, { district: t.district }));
   scene.add(...figures.map((f) => shade(f.group)));
 
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
