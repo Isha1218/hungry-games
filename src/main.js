@@ -5,53 +5,71 @@ import { makeFixedStep } from './loop.js';
 import { makeRng } from './sim/rng.js';
 import { makeState } from './sim/state.js';
 import { step } from './sim/step.js';
+import { STRINGS } from './sim/strings.js';
 import { makeHud, restartOnKey } from './ui/hud.js';
 import { lockPointer, makeFollowCamera } from './view/camera.js';
+import { NoWebGL2, makeRenderer } from './view/renderer.js';
 import { makeScene } from './view/scene.js';
 
-const seed = new URLSearchParams(location.search).get('seed') ?? Math.floor(Math.random() * 2 ** 32);
+async function main() {
+  document.body.style.margin = '0';
+  document.body.style.overflow = 'hidden';
 
-document.body.style.margin = '0';
-document.body.style.overflow = 'hidden';
+  let renderer;
+  try {
+    renderer = makeRenderer(document.body);
+  } catch (error) {
+    if (!(error instanceof NoWebGL2)) throw error;
+    const message = document.createElement('p');
+    message.style.cssText = 'margin:40px;text-align:center;font:18px sans-serif;';
+    message.textContent = STRINGS.noRenderer;
+    document.body.appendChild(message);
+    return;
+  }
 
-const state = makeState(seed);
-const rng = makeRng(seed);
-const player = state.tributes[0];
-const view = makeScene(state, document.body);
-const orbit = makeFollowCamera(view.camera, state.grid, player.yaw);
-lockPointer(view.canvas, orbit.look);
-const input = makeInput(window);
-const hud = makeHud(document.body, seed);
-restartOnKey(window, player, location);
+  const seed = new URLSearchParams(location.search).get('seed') ?? Math.floor(Math.random() * 2 ** 32);
 
-// Positions before the latest step, for blending.
-let previous = state.tributes.map((t) => ({ ...t.pos }));
-const advance = makeFixedStep((dt) => {
-  previous = state.tributes.map((t) => ({ ...t.pos }));
-  step(state, { [player.id]: input.intent(orbit.yaw) }, rng, dt);
-  view.items.sync(state.items);
-});
+  const state = makeState(seed);
+  const rng = makeRng(seed);
+  const player = state.tributes[0];
+  const view = await makeScene(state, renderer);
+  const orbit = makeFollowCamera(view.camera, state.grid, player.yaw);
+  lockPointer(view.canvas, orbit.look);
+  const input = makeInput(window);
+  const hud = makeHud(document.body, seed);
+  restartOnKey(window, player, location);
 
-function draw(alpha) {
-  state.tributes.forEach((t, i) => {
-    const { group, walk } = view.figures[i];
-    const { x, z } = group.position;
-    group.position.lerpVectors(previous[i], t.pos, alpha);
-    group.rotation.y = t.yaw;
-    walk(Math.hypot(group.position.x - x, group.position.z - z));
+  // Positions before the latest step, for blending.
+  let previous = state.tributes.map((t) => ({ ...t.pos }));
+  const advance = makeFixedStep((dt) => {
+    previous = state.tributes.map((t) => ({ ...t.pos }));
+    step(state, { [player.id]: input.intent(orbit.yaw) }, rng, dt);
+    view.items.sync(state.items);
   });
-  orbit.follow(view.figures[0].group.position);
-  view.render();
-  hud.update(player);
+
+  function draw(alpha) {
+    state.tributes.forEach((t, i) => {
+      const { group, walk } = view.figures[i];
+      const { x, z } = group.position;
+      group.position.lerpVectors(previous[i], t.pos, alpha);
+      group.rotation.y = t.yaw;
+      walk(Math.hypot(group.position.x - x, group.position.z - z));
+    });
+    orbit.follow(view.figures[0].group.position);
+    view.render();
+    hud.update(player);
+  }
+
+  // Start each figure in place, so the first frame does not count as walking.
+  state.tributes.forEach((t, i) => view.figures[i].group.position.copy(t.pos));
+
+  const timer = new THREE.Timer();
+  const frame = (timestamp) => {
+    timer.update(timestamp);
+    draw(advance(timer.getDelta()));
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
 }
 
-// Start each figure in place, so the first frame does not count as walking.
-state.tributes.forEach((t, i) => view.figures[i].group.position.copy(t.pos));
-
-const timer = new THREE.Timer();
-const frame = (timestamp) => {
-  timer.update(timestamp);
-  draw(advance(timer.getDelta()));
-  requestAnimationFrame(frame);
-};
-requestAnimationFrame(frame);
+main();

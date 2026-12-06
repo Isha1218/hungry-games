@@ -4,13 +4,9 @@ import { makeGrass, makeItems, makeStockpileMarker, makeTerrain, makeTrees } fro
 
 const SKY = 0x9fd0ee;
 
-// Builds the renderer, camera, arena and tribute figures, and adds the canvas to `container`.
-export function makeScene(state, container) {
+// Builds the camera, arena and tribute figures, drawn by `renderer` from makeRenderer.
+export async function makeScene(state, renderer) {
   const { grid } = state;
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-  container.appendChild(renderer.domElement);
-
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(SKY);
   const sun = new THREE.DirectionalLight(0xffffff, 2);
