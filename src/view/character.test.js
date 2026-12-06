@@ -170,7 +170,7 @@ describe('makeCharacter', () => {
     expect(bounds.max.y).toBeCloseTo(1.8, 1);
   });
 
-  it('tints each district differently without touching the loaded material or the skin', () => {
+  it('tints each district differently without touching the loaded material or the skin; hair is brown', () => {
     const characters = Array.from({ length: 12 }, (_, i) => makeCharacter(assets, { district: i + 1 }));
     const tint = (c) => named(c, 'Male_Ranger_Legs').material.color.getHex();
     expect(new Set(characters.map(tint)).size).toBe(12);
@@ -178,8 +178,10 @@ describe('makeCharacter', () => {
     const loaded = assets.gltf['characters/Male_Ranger.gltf'].scene.getObjectByName('Male_Ranger_Legs');
     expect(loaded.material.color.getHex()).toBe(0xffffff);
     for (const mesh of parts(characters[0]).filter((m) => m.material.name !== 'MI_Ranger')) {
-      expect(mesh.material.color.getHex()).toBe(0xffffff);
+      expect(mesh.material.color.getHex()).toBe(mesh.material.name === 'MI_Hair_1' ? 0x4a3020 : 0xffffff);
     }
+    const loadedHair = assets.gltf['characters/hair/Hair_SimpleParted.gltf'].scene.getObjectByName('Hair_SimpleParted');
+    expect(loadedHair.material.color.getHex()).toBe(0xffffff);
   });
 
   it('gives each character its own bones', () => {

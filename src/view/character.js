@@ -7,6 +7,8 @@ const OUTFIT = 'characters/Male_Ranger.gltf';
 const ANIMATIONS = 'animations/UAL1_Standard.glb';
 const HEAD_BONES = ['Head', 'neck_01'];
 const HEAD_WEIGHT = 0.5;
+// Dark brown, multiplied over the grey hair textures.
+const HAIR_COLOR = 0x4a3020;
 const TINT = 0.5; // how far the outfit colour moves toward the district hue
 // The base neck is wider than the ranger's collar, so its lower part is drawn in around an
 // upright axis. Metres in the bind pose, fitted by eye to these two models.
@@ -113,7 +115,15 @@ export function makeCharacter(
   const head = cutHead(base.getObjectByName('SuperHero_Male'));
   if (!head) console.error(`No head triangles in ${body}`);
   const { skeleton, parent } = meshes[0];
-  const hairPart = (name) => assets.gltf[`characters/hair/${name}.gltf`].scene.getObjectByName(name).clone();
+  // The shipped hair textures are grey, made to be tinted, so hair and brows get a colour here.
+  const hairPart = (name) => {
+    const part = assets.gltf[`characters/hair/${name}.gltf`].scene.getObjectByName(name)?.clone();
+    if (part) {
+      part.material = part.material.clone();
+      part.material.color.set(HAIR_COLOR);
+    }
+    return part;
+  };
   for (const part of [head, base.getObjectByName('Eyes').clone(), hairPart(hair), hairPart(brows)]) {
     if (!part) continue;
     const missing = bindByBoneName(part, skeleton);
