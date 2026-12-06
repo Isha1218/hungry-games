@@ -7,6 +7,7 @@ import { makeRng } from './sim/rng.js';
 import { makeState } from './sim/state.js';
 import { step } from './sim/step.js';
 import { STRINGS } from './sim/strings.js';
+import { makeFps } from './ui/fps.js';
 import { makeHud, restartOnKey } from './ui/hud.js';
 import { makeLoading } from './ui/loading.js';
 import { makeAnimator } from './view/animation.js';
@@ -79,10 +80,12 @@ async function main() {
     hud.update(player);
   }
 
+  const fps = new URLSearchParams(location.search).has('fps') ? makeFps(document.body) : null;
   const timer = new THREE.Timer();
   const frame = (timestamp) => {
     timer.update(timestamp);
     const dt = timer.getDelta();
+    fps?.tick(dt);
     draw(advance(dt), dt);
     requestAnimationFrame(frame);
   };
