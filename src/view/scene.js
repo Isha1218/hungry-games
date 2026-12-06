@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { makeCharacter } from './character.js';
 import { makeDecor } from './decor.js';
+import { makeGrass } from './grass.js';
 import { makeItems, makeStockpileMarker } from './items.js';
 import { makeSky } from './sky.js';
-import { makeGrass, makeTerrain } from './terrain.js';
+import { makeTerrain } from './terrain.js';
 import { makeWater } from './water.js';
 
 // ez-tree is large, so it downloads behind the loading screen instead of delaying it.
@@ -35,8 +36,13 @@ export async function makeScene(state, renderer, assets, rng) {
     shade(makeTerrain(grid, assets.textures), false),
     forest.group,
     decor.group,
-    ...[makeGrass(grid), makeStockpileMarker(grid), items.group].map((o) => shade(o)),
+    ...[makeStockpileMarker(grid), items.group].map((o) => shade(o)),
   );
+
+  // Uses the view rng, so the sim's sequence stays untouched.
+  const grass = makeGrass(grid, assets, rng);
+  // Grass casts no shadows: it is too much geometry to draw twice.
+  scene.add(shade(grass.group, false));
 
   const water = makeWater(grid, assets.textures, sky);
   if (water.mesh) scene.add(shade(water.mesh, false));
@@ -57,9 +63,11 @@ export async function makeScene(state, renderer, assets, rng) {
 
   const render = () => {
     sky.follow(figures[0].group.position);
+    const time = performance.now() / 1000;
     forest.update(camera.position);
+    grass.update(camera.position, time);
     decor.update(camera.position);
-    water.update(performance.now() / 1000);
+    water.update(time);
     renderer.render(scene, camera);
   };
 

@@ -21,8 +21,6 @@ const GROUND = {
 // The ambientCG sets, in the order of the splat weights.
 const LAYERS = ['Grass004', 'Ground037', 'Rock030'];
 
-const TUFTS_PER_CELL = 4;
-
 // The indices of the cells that share corner (ix, iz): four, or fewer at the arena edge.
 function cellsAround({ size }, ix, iz) {
   const cells = [];
@@ -158,39 +156,4 @@ export function makeTerrain(grid, textures) {
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   return new THREE.Mesh(geometry, splatMaterial(textures));
-}
-
-// One instance of `geometry` standing on the ground at each [x, z], raised by `lift`.
-function standing(grid, geometry, color, spots, lift) {
-  const material = new THREE.MeshLambertMaterial({ color, flatShading: true });
-  const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
-  const matrix = new THREE.Matrix4();
-  spots.forEach(([x, z], i) => {
-    mesh.setMatrixAt(i, matrix.makeTranslation(x, heightAt(grid, x, z) + lift, z));
-  });
-  return mesh;
-}
-
-function cellsWhere(grid, test) {
-  const { size, cell } = grid;
-  const cells = [];
-  for (let i = 0; i < size * size; i++) {
-    if (test(i)) cells.push([(i % size) * cell, Math.floor(i / size) * cell]);
-  }
-  return cells;
-}
-
-export function makeGrass(grid) {
-  const spots = [];
-  for (const [x, z] of cellsWhere(grid, (i) => grid.terrain[i] === TERRAIN.grass)) {
-    for (let n = 0; n < TUFTS_PER_CELL; n++) {
-      // Two by two in the cell, nudged so the rows are less obvious.
-      const nudge = ((x * 7 + z * 13 + n * 5) % 11) / 22 - 0.25;
-      spots.push([
-        x + grid.cell * (0.25 + 0.5 * (n % 2)) + nudge,
-        z + grid.cell * (0.25 + 0.5 * Math.floor(n / 2)) - nudge,
-      ]);
-    }
-  }
-  return standing(grid, new THREE.ConeGeometry(0.2, 1, 3), 0x86b82e, spots, 0.5);
 }

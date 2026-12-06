@@ -33,8 +33,9 @@ A pure simulation steps 20 times a second; the view and HUD only read its state 
 | src/view/assets.js | art file list; downloads with progress, then parses models and textures |
 | src/view/scene.js | Three.js scene and camera |
 | src/view/sky.js | sky, fog, fill light, environment map and the sun with following shadows |
-| src/view/terrain.js | textured ground with splat blending and lake bed; placeholder grass |
+| src/view/terrain.js | textured ground with splat blending and lake bed |
 | src/view/trees.js | instanced ez-tree pines with near and far LODs |
+| src/view/grass.js | swaying instanced grass clumps in 32 m chunks, hidden beyond 70 m |
 | src/view/decor.js | boulders and logs at tree bases, ferns in forest, culled by chunk |
 | src/view/water.js | rippling water surface that reflects the sky |
 | src/view/items.js | item models (medical box, ration pack) and the stockpile marker |
