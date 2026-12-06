@@ -53,7 +53,7 @@ export const ASSETS = [
     'Hair_SimpleParted.bin',
     'Eyebrows_Regular.gltf',
     'Eyebrows_Regular.bin',
-    ...['Eyebrows_Female', 'Hair_Beard', 'Hair_Buzzed', 'Hair_BuzzedFemale', 'Hair_Long', 'Hair_Buns'].flatMap((n) => [
+    ...['Eyebrows_Female', 'Hair_Beard', 'Hair_Buzzed', 'Hair_Long', 'Hair_Buns'].flatMap((n) => [
       `${n}.gltf`,
       `${n}.bin`,
     ]),

@@ -14,7 +14,7 @@ beforeAll(async () => {
     'characters/hair/Eyebrows_Regular.gltf',
     'characters/Female_Ranger.gltf',
     'characters/Superhero_Female_FullBody.gltf',
-    ...['Eyebrows_Female', 'Hair_Beard', 'Hair_Buzzed', 'Hair_BuzzedFemale', 'Hair_Long', 'Hair_Buns'].map(
+    ...['Eyebrows_Female', 'Hair_Beard', 'Hair_Buzzed', 'Hair_Long', 'Hair_Buns'].map(
       (n) => `characters/hair/${n}.gltf`,
     ),
   ]) {
@@ -234,7 +234,7 @@ describe('lookFor', () => {
   it('is deterministic and uses every style and colour', () => {
     expect(looks(3)).toEqual(looks(3));
     const all = Array.from({ length: 20 }, (_, i) => looks(i)).flat();
-    expect(new Set(all.map((l) => l.hair + l.beard)).size).toBe(7);
+    expect(new Set(all.map((l) => l.hair + l.beard)).size).toBe(6);
     expect(new Set(all.map((l) => l.hairColor)).size).toBe(4);
   });
 });

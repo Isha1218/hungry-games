@@ -56,7 +56,6 @@ describe('ASSETS', () => {
     'Eyebrows_Female',
     'Hair_Beard',
     'Hair_Buzzed',
-    'Hair_BuzzedFemale',
     'Hair_Long',
     'Hair_Buns',
   ])('has every %s joint in both base skeletons', (name) => {

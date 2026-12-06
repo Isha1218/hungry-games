@@ -37,7 +37,7 @@ const BOY_HAIR = [
   ['Hair_SimpleParted', true],
   ['Hair_Buzzed', true],
 ];
-const GIRL_HAIR = ['Hair_Long', 'Hair_Buns', 'Hair_BuzzedFemale'];
+const GIRL_HAIR = ['Hair_Long', 'Hair_Buns'];
 
 // The look of tribute `id`: boys on even ids, girls on odd. Always draws two numbers from rng.
 export function lookFor(id, rng) {
