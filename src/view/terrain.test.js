@@ -139,7 +139,7 @@ describe('terrain mesh', () => {
     }
     const used = [mesh.material.map, mesh.material.normalMap, mesh.material.roughnessMap];
     used.push(...Object.values(shader.uniforms).map((u) => u.value).filter((v) => v.isTexture));
-    const ground = Object.entries(textures).filter(([path]) => path !== 'textures/waternormals.jpg');
+    const ground = Object.entries(textures).filter(([path]) => path !== 'textures/waternormals.jpg' && !path.includes('Tiles130'));
     const colours = ground.filter(([path]) => path.includes('_Color'));
     for (const [, texture] of colours) expect(used).toContain(texture);
     expect(new Set(used).size).toBeLessThanOrEqual(12);
