@@ -22,3 +22,23 @@ describe('ruinSpots', () => {
     }
   });
 });
+
+import * as THREE from 'three';
+import { ASSETS } from './assets.js';
+import { makeRuins } from './ruins.js';
+
+describe('makeRuins', () => {
+  it('only needs textures listed in ASSETS, and builds meshes from them', () => {
+    // Stub textures for exactly the ASSETS paths, so a missing path throws.
+    const textures = {};
+    for (const p of ASSETS) if (p.startsWith('textures/')) textures[p] = new THREE.Texture();
+    const { group } = makeRuins(grid, { textures });
+    expect(group.children.length).toBeGreaterThan(0);
+    const names = ['Tiles130', 'Rock030'];
+    for (const n of names) {
+      for (const k of ['Color', 'NormalGL', 'Roughness']) {
+        expect(ASSETS).toContain(`textures/${n}/${n}_1K-JPG_${k}.jpg`);
+      }
+    }
+  });
+});
