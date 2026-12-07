@@ -3,6 +3,7 @@ import { TERRAIN, ZONE } from '../sim/grid.js';
 import { ZONE_COUNT, zoneWeights } from './zones.js';
 
 const BED_DEPTH = 1.5; // m the lake bed sinks below the water surface
+const SHALLOW_DEPTH = 0.4; // m a bed sinks where shallow cells are involved
 const TILE = 6; // m covered by one repeat of a ground texture
 const ANISOTROPY = 8;
 const GRASS_TINT = 0xc9d1a8;
@@ -45,7 +46,9 @@ export function bedHeights(grid) {
   const corners = grid.size + 1;
   return Float32Array.from(grid.height, (h, i) => {
     const cells = cellsAround(grid, i % corners, Math.floor(i / corners));
-    return cells.every((c) => grid.terrain[c] === TERRAIN.water) ? h - BED_DEPTH : h;
+    if (cells.every((c) => grid.terrain[c] === TERRAIN.water)) return h - BED_DEPTH;
+    const wet = (c) => grid.terrain[c] === TERRAIN.water || grid.terrain[c] === TERRAIN.shallow;
+    return cells.every(wet) ? h - SHALLOW_DEPTH : h;
   });
 }
 

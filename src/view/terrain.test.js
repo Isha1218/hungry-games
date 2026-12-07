@@ -92,6 +92,11 @@ describe('bedHeights', () => {
     }
   });
 
+  it('sinks shallow beds only 0.4 m', () => {
+    const s = flat(TERRAIN.shallow, () => 0);
+    expect([...bedHeights(s)].every((h) => Math.abs(h + 0.4) < 1e-6)).toBe(true);
+  });
+
   it('leaves the sim heights alone', () => {
     const before = grid.height.slice();
     const bed = bedHeights(grid);
