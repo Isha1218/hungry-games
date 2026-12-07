@@ -1,4 +1,4 @@
-import { TERRAIN } from './grid.js';
+import { TERRAIN, ZONE } from './grid.js';
 
 // What using each kind of item does. Stats cap at MAX_STAT.
 export const ITEMS = {
@@ -12,33 +12,65 @@ const MAX_STAT = 100;
 const PICKUP_RANGE = 1.5;
 const CENTER_HALF = 4; // the stockpile is the middle 8×8 cells
 const STOCKPILE = { food: 6, medicine: 4, knife: 4, spear: 3, bow: 3 };
-const SCATTERED = { food: 30, medicine: 12, knife: 6, spear: 4, bow: 3 };
+const SCATTERED = { food: 100, medicine: 36, knife: 12, spear: 8, bow: 6 };
+const DESERT_FOOD_WEIGHT = 0.2;
+const OASIS_FOOD = 4;
 
-// Places the stockpile in the center and the rest on open cells outside it,
-// at most one item per cell.
+// Places the stockpile around the horn, 4 food by the oasis, and the rest on dry
+// cells elsewhere (food is rarer in the desert), at most one item per cell.
 export function scatterItems(grid, rng) {
-  const { size, cell, terrain, tree } = grid;
+  const { size, cell, terrain, tree, zone } = grid;
   const center = [];
   const outside = [];
+  const oasis = [];
   const inCenter = (c) => c >= size / 2 - CENTER_HALF && c < size / 2 + CENTER_HALF;
+  const o = grid.features && grid.features.oasis;
   for (let i = 0; i < size * size; i++) {
-    if (terrain[i] !== TERRAIN.open || tree[i]) continue;
-    (inCenter(i % size) && inCenter(Math.floor(i / size)) ? center : outside).push(i);
+    if ((terrain[i] !== TERRAIN.open && terrain[i] !== TERRAIN.grass) || tree[i]) continue;
+    const cx = i % size;
+    const cz = Math.floor(i / size);
+    if (inCenter(cx) && inCenter(cz)) center.push(i);
+    else if (o && Math.hypot(cx - o.x, cz - o.z) <= 7) oasis.push(i);
+    else outside.push(i);
   }
 
   const items = [];
-  for (const [cells, counts] of [[center, STOCKPILE], [outside, SCATTERED]]) {
-    for (const [kind, count] of Object.entries(counts)) {
-      for (let n = 0; n < count; n++) {
-        const [i] = cells.splice(Math.floor(rng() * cells.length), 1);
-        items.push({
-          id: items.length,
-          kind,
-          x: ((i % size) + 0.5) * cell,
-          z: (Math.floor(i / size) + 0.5) * cell,
-        });
+  const add = (kind, i) =>
+    items.push({
+      id: items.length,
+      kind,
+      x: ((i % size) + 0.5) * cell,
+      z: (Math.floor(i / size) + 0.5) * cell,
+    });
+  const take = (cells) => cells.splice(Math.floor(rng() * cells.length), 1)[0];
+
+  for (const [kind, count] of Object.entries(STOCKPILE)) {
+    for (let n = 0; n < count; n++) add(kind, take(center));
+  }
+  for (let n = 0; n < OASIS_FOOD && oasis.length; n++) add('food', take(oasis));
+
+  for (const [kind, count] of Object.entries(SCATTERED)) {
+    const weights = outside.map((i) =>
+      kind === 'food' && zone && zone[i] === ZONE.desert ? DESERT_FOOD_WEIGHT : 1);
+    const used = new Set();
+    for (let n = 0; n < count; n++) {
+      let total = 0;
+      for (let k = 0; k < weights.length; k++) total += weights[k];
+      let r = rng() * total;
+      let pick = weights.length - 1;
+      for (let k = 0; k < weights.length; k++) {
+        if (weights[k] === 0) continue;
+        r -= weights[k];
+        if (r < 0) { pick = k; break; }
       }
+      weights[pick] = 0;
+      used.add(pick);
+      add(kind, outside[pick]);
     }
+    // Drop used cells so later kinds don't share them.
+    const keep = outside.filter((_, k) => !used.has(k));
+    outside.length = 0;
+    outside.push(...keep);
   }
   return items;
 }

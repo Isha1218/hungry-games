@@ -45,7 +45,7 @@ describe('makeState', () => {
 
   it('scatters the same items for the same seed', () => {
     const { items } = makeState(42);
-    expect(items).toHaveLength(75);
+    expect(items.length).toBeGreaterThanOrEqual(182);
     expect(items).toEqual(makeState(42).items);
   });
 
