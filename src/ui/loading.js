@@ -19,6 +19,7 @@ export function makeLoading(container) {
   const label = el(root, '');
   const track = el(root, 'width:min(320px,100%);height:10px;background:#333;');
   const fill = el(track, 'height:100%;background:#e09a2b;');
+  el(root, 'margin-top:24px;font-size:13px;opacity:0.6;max-width:480px;', STRINGS.credits);
 
   const progress = (f) => {
     const percent = Math.floor(Math.min(Math.max(f, 0), 1) * 100);
