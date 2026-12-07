@@ -5,7 +5,7 @@ const SEGMENTS = 28;
 const SIDES = 24;
 const TIP = -6; // m behind the centre, along the axis
 const MOUTH = 2; // m ahead of the centre
-const CRATE_SIZE = 1.6;
+const CRATE_SIZE = 1.3;
 
 // A curved, tapering pale-gold cone. Local +z is the axis toward the mouth, so rotating the group by
 // `yaw` about y makes the mouth face (sin yaw, cos yaw). The tip curls up, the mouth is open.
@@ -45,8 +45,30 @@ export function makeHornGeometry() {
   return geometry;
 }
 
+const CRATES = ['wooden_crate_01', 'wooden_crate_02'].map((n) => `nature/${n}/${n}_1k.gltf`);
+
+// One crate model scaled so its widest side is CRATE_SIZE, standing on y = 0; a plain box without assets.
+function crateModels(assets) {
+  const models = CRATES.map((path) => assets?.gltf?.[path]?.scene).filter(Boolean);
+  if (models.length === 0) {
+    const geometry = new THREE.BoxGeometry(CRATE_SIZE, CRATE_SIZE, CRATE_SIZE).translate(0, CRATE_SIZE / 2, 0);
+    return [new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.85 }))];
+  }
+  return models.map((scene) => {
+    const box = new THREE.Box3().setFromObject(scene);
+    const size = box.getSize(new THREE.Vector3());
+    const model = new THREE.Group();
+    const inner = scene.clone();
+    const k = CRATE_SIZE / Math.max(size.x, size.z);
+    inner.scale.setScalar(k);
+    inner.position.set(-(box.min.x + box.max.x) / 2 * k, -box.min.y * k, -(box.min.z + box.max.z) / 2 * k);
+    model.add(inner);
+    return model;
+  });
+}
+
 // The horn and the crates standing on the grid's crate cells.
-export function makeStockpile(grid) {
+export function makeStockpile(grid, assets) {
   const group = new THREE.Group();
   const { x, z, yaw } = grid.horn;
 
@@ -59,13 +81,12 @@ export function makeStockpile(grid) {
   horn.rotation.y = yaw;
   group.add(horn);
 
-  const geometry = new THREE.BoxGeometry(CRATE_SIZE, CRATE_SIZE, CRATE_SIZE).translate(0, CRATE_SIZE / 2, 0);
-  const material = new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.85 });
+  const models = crateModels(assets);
   for (let i = 0; i < grid.prop.length; i++) {
     if (grid.prop[i] !== PROP.crate) continue;
     const cx = ((i % grid.size) + 0.5) * grid.cell;
     const cz = (Math.floor(i / grid.size) + 0.5) * grid.cell;
-    const crate = new THREE.Mesh(geometry, material);
+    const crate = models[i % models.length].clone();
     crate.name = 'crate';
     crate.position.set(cx, heightAt(grid, cx, cz) - 0.1, cz);
     crate.rotation.y = (i * 2.4) % Math.PI;

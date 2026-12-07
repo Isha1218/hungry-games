@@ -7,6 +7,7 @@ const SHALLOW_DEPTH = 0.4; // m a bed sinks where shallow cells are involved
 const TILE = 6; // m covered by one repeat of a ground texture
 const ANISOTROPY = 8;
 const GRASS_TINT = 0xc9d1a8;
+const SAND_TINT = '1.0, 0.82, 0.58';
 // The roughness maps are glossy enough to glare white toward the sun, so they
 // only vary the top of the range.
 const MIN_ROUGHNESS = 0.75;
@@ -139,7 +140,10 @@ function splatMaterial(textures) {
     ')';
   const colour = LAYERS.map((_, n) => {
     const tex = `texture2D(${n === 0 ? 'map' : 'map' + n}, vMapUv).rgb`;
-    return n === 0 ? `${tex} * grassTint * ${w(0)}` : `${tex} * ${w(n)}`;
+    if (n === 0) return `${tex} * grassTint * ${w(0)}`;
+    // Sand reads grey-white under the bright desert sun without a warm tint.
+    if (LAYERS[n] === 'Ground080') return `${tex} * vec3(${SAND_TINT}) * ${w(n)}`;
+    return `${tex} * ${w(n)}`;
   }).join('\n          + ');
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);

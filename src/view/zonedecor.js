@@ -73,19 +73,36 @@ export function zoneSpots(grid, rng) {
   return spots;
 }
 
-// A cactus about 2 m tall: a trunk with two arms, merged into one geometry.
+// A cactus about 2 m tall: a ribbed trunk with two upturned arms, each part capped by a dome.
 export function cactusGeometry() {
-  const part = (radius, height, x, y, tilt) => {
-    const g = new THREE.CylinderGeometry(radius * 0.8, radius, height, 8);
-    g.rotateZ(tilt);
-    g.translate(x, y, 0);
+  const RIBS = 10;
+  // A ribbed upright column from (x, y0, z) to height h, radius r, with a domed top.
+  const column = (r, h, x, y0) => {
+    const body = new THREE.CylinderGeometry(r, r * 1.05, h, RIBS * 2, 4, true);
+    const cap = new THREE.SphereGeometry(r, RIBS * 2, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+    cap.translate(0, h / 2, 0);
+    const g = mergeGeometries([body.toNonIndexed(), cap.toNonIndexed()]);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const a = Math.atan2(p.getZ(i), p.getX(i));
+      const k = 1 + 0.09 * Math.cos(a * RIBS);
+      p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k);
+    }
+    g.translate(x, y0 + h / 2, 0);
     return g;
   };
-  const arm = (side, y) => [
-    part(0.12, 0.5, side * 0.34, y + 0.15, 0), // forearm, upright
-    part(0.12, 0.3, side * 0.2, y - 0.1, Math.PI / 2), // elbow, sideways
-  ];
-  return mergeGeometries([part(0.22, 2, 0, 1, 0), ...arm(1, 1.0), ...arm(-1, 1.3)]);
+  // A horizontal elbow from the trunk out to `side`, then an upright forearm.
+  const arm = (side, y, reach, up) => {
+    const elbow = new THREE.CylinderGeometry(0.13, 0.13, reach, RIBS * 2, 1, true).toNonIndexed();
+    elbow.rotateZ(Math.PI / 2);
+    elbow.translate(side * reach / 2, y, 0);
+    const joint = new THREE.SphereGeometry(0.13, RIBS * 2, 6).toNonIndexed();
+    joint.translate(side * reach, y, 0);
+    return [elbow, joint, column(0.13, up, side * reach, y)];
+  };
+  const g = mergeGeometries([column(0.24, 1.8, 0, 0), ...arm(1, 0.8, 0.42, 0.6), ...arm(-1, 1.1, 0.36, 0.45)]);
+  g.computeVertexNormals();
+  return g;
 }
 
 // A tuft of five thin blades leaning outward, about 1.2 m tall.
@@ -119,7 +136,7 @@ function standUp(geometry, height) {
 // Each kind's variants as lists of {geometry, material}.
 function variantsOf(kind, assets) {
   if (kind === 'cactus') {
-    const material = new THREE.MeshStandardMaterial({ color: 0x4f7d3a, roughness: 0.9 });
+    const material = new THREE.MeshStandardMaterial({ color: 0x2c5226, roughness: 0.85 });
     return [[{ geometry: cactusGeometry(), material }]];
   }
   if (kind === 'reed') {

@@ -21,10 +21,9 @@ const PINES = [
   { preset: 'Pine Medium', leaves: 17, crown: 0.4 },
   { preset: 'Pine Large', leaves: 13, crown: 0.45 },
 ];
-// Multipliers on the needle and bark textures for pines in snow. Above 1, so the
-// dark needles brighten toward frost.
-const FROST_LEAVES = new THREE.Color(2.4, 2.5, 2.7);
-const FROST_BARK = new THREE.Color(1.5, 1.5, 1.6);
+// Pines in snow: snow white is mixed over the texture, more on upward-facing surfaces.
+// [everywhere, extra on top] for each part.
+const SNOW = { leaves: [0.35, 0.5], branches: [0.0, 0.45] };
 const FAR_BRANCHES = 36;
 const FAR_LEAVES = 5;
 const FAR_LEAF_SCALE = 2.8;
@@ -145,7 +144,23 @@ export function makeForest(grid, assets, rng) {
   // Frosted pines share the green pines' geometry and only change the material.
   const frosted = (material, part) => {
     const m = material.clone();
-    m.color.copy(part === 'leaves' ? FROST_LEAVES : FROST_BARK);
+    const [base, top] = SNOW[part];
+    m.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying float vUp;')
+        .replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\nvUp = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal).y;',
+        );
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vUp;')
+        .replace(
+          '#include <map_fragment>',
+          `#include <map_fragment>
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.95, 1.0), ${base.toFixed(2)} + ${top.toFixed(2)} * smoothstep(0.0, 0.7, abs(vUp)));`,
+        );
+    };
+    m.customProgramCacheKey = () => `snow-${part}`;
     return m;
   };
   const meshes = PINES.map((pine, preset) => {

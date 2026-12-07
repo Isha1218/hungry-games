@@ -78,14 +78,18 @@ describe('makeForest', () => {
     const green = meshes.find((m) => m.userData.preset === 0 && m.userData.lod === 'near' && !m.userData.snow && m.name.endsWith('leaves'));
     const frost = meshes.find((m) => m.userData.preset === 0 && m.userData.lod === 'near' && m.userData.snow && m.name.endsWith('leaves'));
     expect(frost.geometry).toBe(green.geometry);
-    expect(frost.material.color.r).toBeGreaterThan(green.material.color.r);
+    expect(frost.material).not.toBe(green.material);
+    expect(frost.material.customProgramCacheKey()).toBe('snow-leaves');
   });
 
   it('uses materials that work with instancing', () => {
     for (const { material } of meshes) {
       expect(material.isMeshLambertMaterial).toBe(true);
       expect(material.map).toBeTruthy();
-      expect(material.onBeforeCompile).toBe(THREE.Material.prototype.onBeforeCompile);
+      // Only the frosted pines patch the shader; the green ones use the stock material.
+      if (!material.customProgramCacheKey().startsWith('snow')) {
+        expect(material.onBeforeCompile).toBe(THREE.Material.prototype.onBeforeCompile);
+      }
     }
   });
 

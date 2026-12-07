@@ -45,7 +45,7 @@ export async function makeScene(state, renderer, assets, rng, looks) {
     forest.group,
     decor.group,
     zoneDecor.group,
-    ...[makeStockpile(grid), items.group].map((o) => shade(o)),
+    ...[makeStockpile(grid, assets), items.group].map((o) => shade(o)),
     makePlatforms(grid, state.tributes),
     makeRuins(grid, assets).group,
   );

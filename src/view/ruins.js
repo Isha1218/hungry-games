@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PROP, COVER, SIZE, heightAt, TERRAIN } from '../sim/grid.js';
+import { simplified } from './decor.js';
 
 const CELL = 2;
 const NEIGHBOURS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -39,14 +40,44 @@ export function ruinSpots(grid) {
   return { walls, caves };
 }
 
-function textured(textures, name, repeat) {
+const BOULDER = 'nature/boulder_01/boulder_01_1k.gltf';
+const BOULDER_TRIANGLES = 6000;
+const WALL_THICKNESS = 0.7;
+const STONE_SIZE = 1.6; // m of wall per repeat of the stone-block texture
+
+// The texture laid out in world space on the three axes, so stretched instances keep square stones.
+function textured(textures, name, darken = 1) {
   const [map, normalMap, roughnessMap] = ['Color', 'NormalGL', 'Roughness'].map((kind) => {
     const t = textures[`textures/${name}/${name}_1K-JPG_${kind}.jpg`].clone();
-    t.repeat.set(repeat, repeat);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
     t.needsUpdate = true;
     return t;
   });
-  return new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, roughness: 1 });
+  const material = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, roughness: 1 });
+  material.color.setScalar(darken);
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;\nvarying vec3 vWorldNormal;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vWorld = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+        vWorldNormal = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);`,
+      );
+    const tri = (sampler) => `(texture2D(${sampler}, vWorld.zy / ${STONE_SIZE.toFixed(1)}) * w.x
+      + texture2D(${sampler}, vWorld.xz / ${STONE_SIZE.toFixed(1)}) * w.y
+      + texture2D(${sampler}, vWorld.xy / ${STONE_SIZE.toFixed(1)}) * w.z)`;
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vWorld;\nvarying vec3 vWorldNormal;')
+      .replace(
+        '#include <map_fragment>',
+        `vec3 w = pow(abs(normalize(vWorldNormal)), vec3(4.0)); w /= w.x + w.y + w.z;
+        diffuseColor *= ${tri('map')};`,
+      )
+      .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness * ${tri('roughnessMap')}.g;`);
+  };
+  material.customProgramCacheKey = () => 'triplanar';
+  return material;
 }
 
 function instanced(geometry, material, matrices) {
@@ -58,48 +89,78 @@ function instanced(geometry, material, matrices) {
   return mesh;
 }
 
-function box(grid, x, z, w, h, d, yaw, below = 0.5) {
-  const y = heightAt(grid, x, z) - below;
+const UP = new THREE.Vector3(0, 1, 0);
+function place(x, y, z, sx, sy, sz, yaw) {
   return new THREE.Matrix4().compose(
-    new THREE.Vector3(x, y + (h + below) / 2, z),
-    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw),
-    new THREE.Vector3(w, h + below, d),
+    new THREE.Vector3(x, y, z),
+    new THREE.Quaternion().setFromAxisAngle(UP, yaw),
+    new THREE.Vector3(sx, sy, sz),
   );
 }
 
-// Broken Tiles130 walls and Rock030 cliffs around cave cells, drawn over the
-// blocked cells the sim already has. Returns `{group, spots}`.
+// A wall cell runs along x if a neighbour on x is also wall, else along z.
+const isWall = (grid, cx, cz) => cx >= 0 && cz >= 0 && cx < SIZE && cz < SIZE && grid.prop[cz * SIZE + cx] === PROP.wall;
+
+// The boulder model, simplified and stood on y = 0 with unit footprint; null without assets.
+function boulderGeometry(assets) {
+  const scene = assets.gltf?.[BOULDER]?.scene;
+  if (!scene) return null;
+  let geometry = null;
+  scene.traverse((o) => {
+    if (!geometry && o.isMesh) geometry = o.geometry;
+  });
+  const g = (geometry.index ? simplified(geometry, BOULDER_TRIANGLES) : geometry).clone();
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox;
+  g.translate(-(min.x + max.x) / 2, -min.y, -(min.z + max.z) / 2);
+  g.scale(1 / (max.x - min.x), 1 / (max.y - min.y), 1 / (max.z - min.z));
+  return { geometry: g, material: (() => { let m; scene.traverse((o) => { if (!m && o.isMesh) m = o.material; }); return m; })() };
+}
+
+// Broken Tiles130 walls with jagged tops, and boulder cliffs with a slab roof around cave cells,
+// drawn over the blocked cells the sim already has. Returns `{group, spots}`.
 export function makeRuins(grid, assets) {
   const spots = ruinSpots(grid);
   const group = new THREE.Group();
-  const unit = new THREE.BoxGeometry(1, 1, 1);
+  const unit = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const { textures } = assets;
 
   if (spots.walls.length) {
-    const m = spots.walls.map((w) =>
-      box(grid, w.x, w.z, CELL * 0.95, w.height, CELL * 0.9, Math.floor(hash(w.cz, w.cx) * 4) * 0.05 - 0.05),
-    );
-    group.add(instanced(unit, textured(textures, 'Tiles130', 1), m));
+    const blocks = [];
+    for (const w of spots.walls) {
+      const alongX = isWall(grid, w.cx - 1, w.cz) || isWall(grid, w.cx + 1, w.cz);
+      const yaw = alongX ? 0 : Math.PI / 2;
+      const ground = heightAt(grid, w.x, w.z) - 0.4;
+      // The main run, then two broken top stones of uneven height.
+      blocks.push(place(w.x, ground, w.z, CELL * 1.02, w.height * 0.75 + 0.4, WALL_THICKNESS, yaw));
+      for (const k of [-1, 1]) {
+        const h = w.height * (0.15 + 0.35 * hash(w.cx + k, w.cz - k));
+        const off = (k * CELL) / 4;
+        blocks.push(
+          place(w.x + (alongX ? off : 0), ground + w.height * 0.75 + 0.4, w.z + (alongX ? 0 : off), CELL * 0.48, h, WALL_THICKNESS * 0.92, yaw),
+        );
+      }
+    }
+    group.add(instanced(unit, textured(textures, 'Tiles130', 0.7), blocks));
   }
   if (spots.caves.length) {
     const cliffs = [];
-    const lintels = [];
+    const roofs = [];
     for (const c of spots.caves) {
       for (const s of c.cliffs) {
-        cliffs.push(box(grid, s.x, s.z, CELL * 1.1, 3.6 + hash(c.cx, c.cz), CELL * 1.1, hash(c.cz, c.cx) * 0.4, 1));
+        const y = heightAt(grid, s.x, s.z) - 0.6;
+        cliffs.push(place(s.x, y, s.z, CELL * 1.6, 4 + hash(c.cx, c.cz) * 1.2, CELL * 1.6, hash(s.x, s.z) * 6.28));
       }
-      // Roof slab over the cave cell leaves a 1.8 m opening beneath.
-      const y = heightAt(grid, c.x, c.z) + 1.8;
-      lintels.push(
-        new THREE.Matrix4().compose(
-          new THREE.Vector3(c.x, y + 0.6, c.z),
-          new THREE.Quaternion(),
-          new THREE.Vector3(CELL * 1.05, 1.2, CELL * 1.05),
-        ),
-      );
+      // A slab over the cave cell leaves a 1.8 m opening beneath.
+      roofs.push(place(c.x, heightAt(grid, c.x, c.z) + 1.8, c.z, CELL * 1.9, 1.6, CELL * 1.9, hash(c.cz, c.cx) * 6.28));
     }
-    const rock = textured(textures, 'Rock030', 1);
-    group.add(instanced(unit, rock, cliffs), instanced(unit, rock, lintels));
+    const boulder = boulderGeometry(assets);
+    if (boulder) {
+      group.add(instanced(boulder.geometry, boulder.material, [...cliffs, ...roofs]));
+    } else {
+      const rock = textured(textures, 'Rock030');
+      group.add(instanced(unit, rock, cliffs), instanced(unit, rock, roofs));
+    }
   }
   return { group, spots };
 }

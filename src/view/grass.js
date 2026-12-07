@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TERRAIN, heightAt } from '../sim/grid.js';
+import { TERRAIN, ZONE, heightAt } from '../sim/grid.js';
 
 const MODEL = 'nature/grass_medium_01/grass_medium_01_1k.gltf';
 // One stalk clump (0.3 m, 300 triangles) and two leafy ones (under 0.2 m, about 1.3k).
@@ -19,6 +19,15 @@ const MIP_BIAS = -1.5;
 // The texture is dark next to the ground; these linear factors bring it up to match.
 const TINT = new THREE.Color().setRGB(1.6, 1.8, 0.9);
 
+// Per-zone multipliers over TINT: dry straw in the desert, pale frosted grass in the snow.
+const ZONE_TINT = {
+  [ZONE.desert]: new THREE.Color().setRGB(1.5, 0.95, 0.45),
+  [ZONE.snow]: new THREE.Color().setRGB(1.35, 1.2, 1.15),
+};
+const WHITE = new THREE.Color(1, 1, 1);
+// No stray green tufts on sand or snow.
+const BARE = new Set([ZONE.desert, ZONE.snow]);
+
 const between = (rng, [lo, hi]) => lo + (hi - lo) * rng();
 
 // Where the clumps stand: {x, z, tall, variant, yaw, scale}. Tall-grass cells are
@@ -27,8 +36,9 @@ export function grassSpots(grid, rng) {
   const { size, cell, terrain } = grid;
   const spots = [];
   // A clump somewhere in the square of side `span` at (x, z).
-  const add = (x, z, span, tall) => {
+  const add = (x, z, span, tall, zone) => {
     spots.push({
+      zone,
       x: x + span * rng(),
       z: z + span * rng(),
       tall,
@@ -40,14 +50,15 @@ export function grassSpots(grid, rng) {
   for (let i = 0; i < size * size; i++) {
     const x = (i % size) * cell;
     const z = Math.floor(i / size) * cell;
+    const zone = grid.zone?.[i] ?? ZONE.meadow;
     if (terrain[i] === TERRAIN.grass) {
       // One in each part of the cell, so there are no bald patches.
       const part = cell / PER_AXIS;
       for (let n = 0; n < PER_AXIS ** 2; n++) {
-        add(x + (n % PER_AXIS) * part, z + Math.floor(n / PER_AXIS) * part, part, true);
+        add(x + (n % PER_AXIS) * part, z + Math.floor(n / PER_AXIS) * part, part, true, zone);
       }
-    } else if (terrain[i] === TERRAIN.open && rng() < SPARSE_CHANCE) {
-      add(x, z, cell, false);
+    } else if (terrain[i] === TERRAIN.open && rng() < SPARSE_CHANCE && !BARE.has(zone)) {
+      add(x, z, cell, false, zone);
     }
   }
   return spots;
@@ -128,6 +139,7 @@ export function makeGrass(grid, assets, rng) {
         own.forEach((s, i) => {
           position.set(s.x, heightAt(grid, s.x, s.z) - SINK, s.z);
           mesh.setMatrixAt(i, matrix.compose(position, rotation.setFromAxisAngle(up, s.yaw), scale.setScalar(s.scale)));
+          mesh.setColorAt(i, ZONE_TINT[s.zone] ?? WHITE);
         });
         chunk.add(mesh);
       });
