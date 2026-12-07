@@ -3,7 +3,8 @@ import { lookFor, makeCharacter } from './character.js';
 import { makeDecor } from './decor.js';
 import { makeZoneDecor } from './zonedecor.js';
 import { makeGrass } from './grass.js';
-import { makeItems, makeStockpileMarker } from './items.js';
+import { makeItems } from './items.js';
+import { makeStockpile } from './stockpile.js';
 import { makePortraits } from './portraits.js';
 import { makeRollCall } from './rollcall.js';
 import { makePlatforms } from './platforms.js';
@@ -44,7 +45,7 @@ export async function makeScene(state, renderer, assets, rng, looks) {
     forest.group,
     decor.group,
     zoneDecor.group,
-    ...[makeStockpileMarker(grid), items.group].map((o) => shade(o)),
+    ...[makeStockpile(grid), items.group].map((o) => shade(o)),
     makePlatforms(grid, state.tributes),
     makeRuins(grid, assets).group,
   );

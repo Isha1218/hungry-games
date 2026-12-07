@@ -10,26 +10,6 @@ const PACK_PARTS = [
   [0.03, 0.18, 0.32, -0.1, 0.09, 0, 0x4a3520], // twine across
   [0.44, 0.176, 0.025, 0, 0.088, 0, 0x4a3520], // twine along
 ];
-const MARKER_COLOR = 0xffc93c;
-
-const lambert = (color) => new THREE.MeshLambertMaterial({ color, flatShading: true });
-
-// A ring on the ground and four posts around the flat center. Nothing stands in the middle.
-export function makeStockpileMarker(grid) {
-  const mid = (grid.size * grid.cell) / 2;
-  const ring = new THREE.Mesh(new THREE.RingGeometry(6, 7, 24), lambert(MARKER_COLOR));
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(mid, heightAt(grid, mid, mid) + 0.05, mid);
-  const group = new THREE.Group().add(ring);
-  const geometry = new THREE.BoxGeometry(0.4, 4, 0.4);
-  const material = lambert(MARKER_COLOR);
-  for (const [dx, dz] of [[-7, -7], [7, -7], [-7, 7], [7, 7]]) {
-    const post = new THREE.Mesh(geometry, material);
-    post.position.set(mid + dx, heightAt(grid, mid + dx, mid + dz) + 2, mid + dz);
-    group.add(post);
-  }
-  return group;
-}
 
 // One mesh with a color per vertex, so each pack is a single draw call.
 function makeRationPack() {

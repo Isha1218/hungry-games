@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { heightAt } from '../sim/grid.js';
 import { makeState } from '../sim/state.js';
-import { makeItems, makeStockpileMarker } from './items.js';
+import { makeItems } from './items.js';
 
 const { grid, items } = makeState(42);
 
@@ -36,15 +36,4 @@ describe('item view', () => {
     expect(max.x - min.x).toBeLessThan(0.6);
   });
 
-  it('marks the stockpile with a ring and four posts, leaving the middle clear', () => {
-    const mid = (grid.size * grid.cell) / 2;
-    const [ring, ...posts] = makeStockpileMarker(grid).children;
-    expect(ring.position.toArray()).toEqual([mid, heightAt(grid, mid, mid) + 0.05, mid]);
-    expect(posts).toHaveLength(4);
-    for (const { position } of posts) {
-      expect(Math.abs(position.x - mid)).toBe(7);
-      expect(Math.abs(position.z - mid)).toBe(7);
-      expect(position.y).toBeCloseTo(heightAt(grid, position.x, position.z) + 2);
-    }
-  });
 });
