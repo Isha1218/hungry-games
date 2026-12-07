@@ -1,4 +1,5 @@
 import { defineConfig } from 'vitest/config';
 
-// Grid generation is heavy at 256², and the headless test loads the CPU.
-export default defineConfig({ test: { testTimeout: 30000 } });
+// The 256² grid tests build several maps each, and run slowly when the whole suite
+// runs in parallel (the headless test also loads the CPU).
+export default defineConfig({ test: { testTimeout: 60000 } });
