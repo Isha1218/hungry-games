@@ -308,3 +308,80 @@ describe('cover hiding', () => {
     expect(s.ai[t.id].action).toBe('fight');
   });
 });
+
+describe('hunting and foraging', () => {
+  function setup(A = 0.9) {
+    const s = fight();
+    const t = s.tributes[2];
+    s.tributes.forEach((o) => o !== t && (o.alive = false));
+    s.grid.tree.fill(0);
+    s.grid.terrain.fill(0);
+    s.grid.cover.fill(0);
+    t.traits = { aggression: A, caution: 0.2, loyalty: 0.5 };
+    place(t, 256, 256);
+    return { s, t };
+  }
+
+  it('roam scores only for hunters who see nobody', () => {
+    const { s, t } = setup(0.9);
+    expect(get(scoreActions(s, t, []), 'roam').score).toBeCloseTo(0.315);
+    expect(get(scoreActions(s, t, [s.tributes[3]]), 'roam')).toBeUndefined();
+    t.traits.aggression = 0.5;
+    expect(get(scoreActions(s, t, []), 'roam')).toBeUndefined();
+  });
+
+  it('investigate decays with the age of the last sighting', () => {
+    const { s, t } = setup(0.5);
+    s.ai = { [t.id]: { lastSeen: { x: 270, z: 256, time: 0 } } };
+    s.time = 30;
+    expect(get(scoreActions(s, t, []), 'investigate').score).toBeCloseTo(0.2);
+    s.time = 61;
+    expect(get(scoreActions(s, t, []), 'investigate')).toBeUndefined();
+  });
+
+  it('a hunter walks to the last sighting, then searches for 10 s', () => {
+    const { s, t } = setup(0.5);
+    s.ai = { [t.id]: { action: null, target: null, path: [], goal: null, tick: -1, lastHealth: t.health, lastSeen: { x: 300, z: 256, time: 0 } } };
+    s.time = 1;
+    s.tributes[3].alive = false;
+    const i = aiIntent(s, t, makeRng(1));
+    expect(s.ai[t.id].action).toBe('investigate');
+    expect(i.move.x).toBeGreaterThan(0.5);
+    place(t, 299, 256);
+    aiIntent(s, t, makeRng(1));
+    expect(s.ai[t.id].search).toBeTruthy();
+    s.time += 11;
+    aiIntent(s, t, makeRng(1));
+    expect(s.ai[t.id].lastSeen).toBeNull();
+  });
+
+  it('remembers food within 40 m and forgets it when gone', () => {
+    const { s, t } = setup(0.5);
+    const food = { id: 900, kind: 'food', x: 280, z: 256 };
+    s.items = [food];
+    t.hunger = 100;
+    aiIntent(s, t, makeRng(1));
+    expect(s.ai[t.id].food.map((f) => f.id)).toEqual([900]);
+    s.items = [];
+    s.time += 0.5;
+    aiIntent(s, t, makeRng(1));
+    expect(s.ai[t.id].food).toEqual([]);
+  });
+
+  it('a hungry tribute with no food in view travels at least 60 m', () => {
+    const { s, t } = setup(0.5);
+    t.hunger = 20;
+    const rng = makeRng(3);
+    const start = { ...t.pos };
+    expect(get(scoreActions(s, t, []), 'forage').score).toBeCloseTo(0.72);
+    let far = 0;
+    for (let n = 0; n < 4000 && far < 60; n++) {
+      s.time += 0.05;
+      const i = aiIntent(s, t, rng);
+      t.pos.x += i.move.x * 0.2 * (i.sprint ? 2 : 1);
+      t.pos.z += i.move.z * 0.2 * (i.sprint ? 2 : 1);
+      far = Math.hypot(t.pos.x - start.x, t.pos.z - start.z);
+    }
+    expect(far).toBeGreaterThanOrEqual(60);
+  });
+});
