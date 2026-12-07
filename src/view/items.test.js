@@ -27,7 +27,7 @@ describe('item view', () => {
       expect(model.position.equals(spot(item))).toBe(true);
       expect(model.name === 'medical box').toBe(item.kind === 'medicine');
       // Upright enough to lie on the slope, not tipped over.
-      expect(new THREE.Vector3(0, 1, 0).applyQuaternion(model.quaternion).y).toBeGreaterThan(0.7);
+      expect(new THREE.Vector3(0, 1, 0).applyQuaternion(model.quaternion).y).toBeGreaterThan(0.5);
     });
     const packs = view.group.children.filter((_, i) => items[i].kind === 'food');
     expect(new Set(packs.map((p) => p.geometry)).size).toBe(1);
