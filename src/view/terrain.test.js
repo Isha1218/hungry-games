@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { TERRAIN, heightAt } from '../sim/grid.js';
+import { TERRAIN, ZONE, heightAt } from '../sim/grid.js';
 import { makeState } from '../sim/state.js';
 import { ASSETS } from './assets.js';
 import { bedHeights, makeTerrain, splatWeights } from './terrain.js';
@@ -20,18 +20,35 @@ function flat(type, height = () => 1, size = 4) {
   };
 }
 // [grass, dirt, rock] at corner (ix, iz).
-const at = (g, ix, iz) => [...splatWeights(g).slice((iz * (g.size + 1) + ix) * 3).slice(0, 3)];
+const at = (g, ix, iz) => [...splatWeights(g).slice((iz * (g.size + 1) + ix) * 8).slice(0, 3)];
 // Open ground climbing along x at `degrees`.
 const ramp = (degrees) => flat(TERRAIN.open, (ix) => ix * 2 * Math.tan((degrees * Math.PI) / 180));
 
 describe('splatWeights', () => {
   it('sums to 1 at each corner', () => {
     const weights = splatWeights(grid);
-    expect(weights).toHaveLength((grid.size + 1) ** 2 * 3);
-    for (let i = 0; i < weights.length; i += 3) {
-      expect(weights[i] + weights[i + 1] + weights[i + 2]).toBeCloseTo(1);
-      expect(Math.min(weights[i], weights[i + 1], weights[i + 2])).toBeGreaterThanOrEqual(0);
+    expect(weights).toHaveLength((grid.size + 1) ** 2 * 8);
+    for (let i = 0; i < weights.length; i += 8) {
+      const w = [...weights.slice(i, i + 8)];
+      expect(w.reduce((a, b) => a + b)).toBeCloseTo(1);
+      expect(Math.min(...w)).toBeGreaterThanOrEqual(0);
     }
+  });
+
+  it('puts snow, sand, mud and red rock in their zones', () => {
+    const w = splatWeights(grid);
+    const corners = grid.size + 1;
+    const best = {};
+    for (let i = 0; i < corners * corners; i++) {
+      const z = grid.zone[Math.min(Math.floor(i / corners), 255) * 256 + Math.min(i % corners, 255)];
+      for (const [zone, channel] of [[ZONE.snow, 3], [ZONE.desert, 4], [ZONE.marsh, 5]]) {
+        if (z === zone) best[channel] = Math.max(best[channel] ?? 0, w[i * 8 + channel]);
+      }
+    }
+    for (const channel of [3, 4, 5]) expect(best[channel]).toBeGreaterThan(0.9);
+    const slopeGrid = flat(TERRAIN.open, (ix) => ix * 2 * Math.tan(0.7), 4);
+    slopeGrid.zone = new Uint8Array(16).fill(ZONE.desert);
+    expect(splatWeights(slopeGrid)[2 * 5 * 8 + 6]).toBeGreaterThan(0.5);
   });
 
   it('is grass on level open ground and tall grass', () => {
@@ -105,19 +122,22 @@ describe('terrain mesh', () => {
     expect(mesh.material.flatShading).toBe(false);
   });
 
-  it('patches the standard shader to blend all three texture sets', () => {
+  it('patches the standard shader to blend every texture set', () => {
     const { vertexShader, fragmentShader } = THREE.ShaderLib.standard;
     const shader = { uniforms: {}, vertexShader, fragmentShader };
     mesh.material.onBeforeCompile(shader);
 
     expect(shader.vertexShader).toContain('vSplat = splat;');
+    expect(shader.vertexShader).toContain('vSplat2 = splat2;');
     for (const chunk of ['map_fragment', 'roughnessmap_fragment', 'normal_fragment_maps']) {
       expect(shader.fragmentShader).not.toContain(`#include <${chunk}>`);
     }
     const used = [mesh.material.map, mesh.material.normalMap, mesh.material.roughnessMap];
     used.push(...Object.values(shader.uniforms).map((u) => u.value).filter((v) => v.isTexture));
     const ground = Object.entries(textures).filter(([path]) => path !== 'textures/waternormals.jpg');
-    expect(new Set(used)).toEqual(new Set(ground.map(([, texture]) => texture)));
+    const colours = ground.filter(([path]) => path.includes('_Color'));
+    for (const [, texture] of colours) expect(used).toContain(texture);
+    expect(new Set(used).size).toBeLessThanOrEqual(12);
   });
 });
 
