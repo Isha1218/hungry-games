@@ -6,6 +6,7 @@ import { makeItems, makeStockpileMarker } from './items.js';
 import { makePortraits } from './portraits.js';
 import { makeRollCall } from './rollcall.js';
 import { makePlatforms } from './platforms.js';
+import { makeRuins } from './ruins.js';
 import { makeSky } from './sky.js';
 import { makeTerrain } from './terrain.js';
 import { makeWater } from './water.js';
@@ -42,6 +43,7 @@ export async function makeScene(state, renderer, assets, rng, looks) {
     decor.group,
     ...[makeStockpileMarker(grid), items.group].map((o) => shade(o)),
     makePlatforms(grid, state.tributes),
+    makeRuins(grid, assets).group,
   );
 
   // Uses the view rng, so the sim's sequence stays untouched.
