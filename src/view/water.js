@@ -13,12 +13,12 @@ const FINE = 2.7; // how many times smaller the second layer of ripples is
 const DRIFT = [new THREE.Vector2(0.025, 0.012), new THREE.Vector2(-0.034, 0.045)];
 
 // One flat quad over each water cell, with uvs in ripple repeats. Null without water.
-function surface({ size, cell, terrain }) {
+function surface({ size, cell, terrain }, kinds = [TERRAIN.water, TERRAIN.shallow]) {
   const positions = [];
   const uvs = [];
   const index = [];
   for (let i = 0; i < size * size; i++) {
-    if (terrain[i] !== TERRAIN.water) continue;
+    if (!kinds.includes(terrain[i])) continue;
     const x = (i % size) * cell;
     const z = Math.floor(i / size) * cell;
     const a = positions.length / 3;
@@ -32,6 +32,30 @@ function surface({ size, cell, terrain }) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+// Ice: one flat quad per ice cell, at the cell's mean corner height.
+function iceSurface(grid) {
+  const { size, cell, terrain, height } = grid;
+  const corners = size + 1;
+  const positions = [];
+  const index = [];
+  for (let i = 0; i < size * size; i++) {
+    if (terrain[i] !== TERRAIN.ice) continue;
+    const cx = i % size;
+    const cz = Math.floor(i / size);
+    const c = cz * corners + cx;
+    const y = (height[c] + height[c + 1] + height[c + corners] + height[c + corners + 1]) / 4 + LIFT;
+    const a = positions.length / 3;
+    for (const [px, pz] of [[cx, cz], [cx + 1, cz], [cx, cz + 1], [cx + 1, cz + 1]]) positions.push(px * cell, y, pz * cell);
+    index.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+  }
+  if (index.length === 0) return null;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   return geometry;
@@ -64,12 +88,19 @@ function waterMaterial(normalMap, environment, drift) {
   return material;
 }
 
-// The water surface over the grid's water cells. `textures` is what loadAssets
+// The water surface over the grid's water and shallow cells; `ice` is a still pale
+// surface over ice cells (null if none). `textures` is what loadAssets
 // resolved to and `sky` what makeSky returned. `mesh` is null on a map with no water.
 // `update(time)` moves the ripples to where they are at `time` seconds.
 export function makeWater(grid, textures, sky) {
   const geometry = surface(grid);
-  if (!geometry) return { mesh: null, update() {} };
+  const iceGeometry = iceSurface(grid);
+  const ice = iceGeometry
+    ? new THREE.Mesh(iceGeometry, new THREE.MeshStandardMaterial({
+      color: 0xcfe6ee, roughness: 0.25, metalness: 0, transparent: true, opacity: 0.9, envMap: sky.environment,
+    }))
+    : null;
+  if (!geometry) return { mesh: null, ice, update() {} };
 
   const normalMap = textures['textures/waternormals.jpg'];
   normalMap.anisotropy = 8;
@@ -80,5 +111,5 @@ export function makeWater(grid, textures, sky) {
     // The texture repeats, so only the fraction matters; it stays precise over long runs.
     drift.forEach((offset, i) => offset.set((DRIFT[i].x * time) % 1, (DRIFT[i].y * time) % 1));
   };
-  return { mesh, update };
+  return { mesh, ice, update };
 }
