@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TERRAIN, cellAt, makeGrid } from './grid.js';
+import { TERRAIN, ZONE, cellAt, makeGrid } from './grid.js';
 import { ITEMS, dropAll, pickup, scatterItems, useItem } from './items.js';
 import { makeRng } from './rng.js';
 
@@ -24,23 +24,43 @@ const tribute = (over) => ({
 const food = (id, x, z = 10) => ({ id, kind: 'food', x, z });
 
 describe('scatterItems', () => {
-  it('puts 6 food and 4 medicine in the center and 30 and 12 outside it', () => {
+  it('puts the stockpile in the centre and the new counts outside it', () => {
     for (const seed of SEEDS) {
-      const { items } = scatter(seed);
+      const { grid, items } = scatter(seed);
       const center = items.filter(inCenter);
       const rest = items.filter((i) => !inCenter(i));
       expect([count(center, 'food'), count(center, 'medicine')]).toEqual([6, 4]);
-      expect([count(rest, 'food'), count(rest, 'medicine')]).toEqual([30, 12]);
+      const oasisFood = grid.features.oasis ? 4 : 0;
+      expect(count(rest, 'food')).toBe(100 + oasisFood);
+      expect([count(rest, 'medicine'), count(rest, 'knife'), count(rest, 'spear'), count(rest, 'bow')])
+        .toEqual([36, 12, 8, 6]);
       expect(new Set(items.map((i) => i.id)).size).toBe(items.length);
     }
   });
 
-  it('only uses open cells, never water or trees, one item per cell', () => {
+  it('keeps the desert under 10% of scattered food and fills the oasis', () => {
+    let desertFood = 0;
+    let allFood = 0;
+    for (const seed of SEEDS) {
+      const { grid, items } = scatter(seed);
+      const o = grid.features.oasis;
+      const near = (i) => o && Math.hypot(i.x / 2 - o.x - 0.5, i.z / 2 - o.z - 0.5) <= 7;
+      const foods = items.filter((i) => i.kind === 'food' && !inCenter(i));
+      expect(foods.filter(near).length).toBe(o ? 4 : 0);
+      const scattered = foods.filter((i) => !near(i));
+      const desert = scattered.filter((i) => grid.zone[cellAt(grid, i.x, i.z)] === ZONE.desert);
+      desertFood += desert.length;
+      allFood += scattered.length;
+    }
+    expect(desertFood).toBeLessThan(allFood * 0.1);
+  });
+
+  it('never uses water or blocked cells, one item per cell', () => {
     for (const seed of SEEDS) {
       const { grid, items } = scatter(seed);
       const cells = items.map((i) => cellAt(grid, i.x, i.z));
       for (const c of cells) {
-        expect(grid.terrain[c]).toBe(TERRAIN.open);
+        expect([TERRAIN.open, TERRAIN.grass]).toContain(grid.terrain[c]);
         expect(grid.tree[c]).toBe(0);
       }
       expect(new Set(cells).size).toBe(items.length);
@@ -138,7 +158,7 @@ describe('weapons', () => {
       const center = items.filter(inCenter);
       const rest = items.filter((i) => !inCenter(i));
       expect(['knife', 'spear', 'bow'].map((k) => count(center, k))).toEqual([4, 3, 3]);
-      expect(['knife', 'spear', 'bow'].map((k) => count(rest, k))).toEqual([6, 4, 3]);
+      expect(['knife', 'spear', 'bow'].map((k) => count(rest, k))).toEqual([12, 8, 6]);
     }
   });
 
