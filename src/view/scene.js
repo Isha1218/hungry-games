@@ -51,6 +51,7 @@ export async function makeScene(state, renderer, assets, rng, looks) {
 
   const water = makeWater(grid, assets.textures, sky);
   if (water.mesh) scene.add(shade(water.mesh, false));
+  if (water.ice) scene.add(shade(water.ice, false));
 
   // In the order of state.tributes.
   const figures = state.tributes.map((t) =>
