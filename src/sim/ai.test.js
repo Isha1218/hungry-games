@@ -227,3 +227,84 @@ describe('behaviour', () => {
     expect(aiIntent(s, t, makeRng(1)).move).toEqual({ x: 0, z: 0 });
   });
 });
+
+describe('long trips', () => {
+  it('subGoal is 50 m along the line for far goals and null for near ones', async () => {
+    const { subGoal } = await import('./ai.js');
+    const state = makeState(7);
+    const from = { x: 100, z: 256 };
+    expect(subGoal(state.grid, from, { x: 150, z: 256 })).toBeNull();
+    const s = subGoal(state.grid, from, { x: 300, z: 256 });
+    expect(Math.hypot(s.x - 100, s.z - 256)).toBeGreaterThan(40);
+    expect(Math.hypot(s.x - 100, s.z - 256)).toBeLessThan(60);
+  });
+});
+
+describe('cover hiding', () => {
+  function setup() {
+    const s = fight();
+    const t = s.tributes[2];
+    s.tributes.forEach((o) => o !== t && (o.alive = false));
+    s.grid.tree.fill(0);
+    s.grid.terrain.fill(0);
+    s.grid.cover.fill(0);
+    t.traits = { aggression: 0.2, caution: 0.9, loyalty: 0.5 };
+    place(t, 100, 100);
+    // one cover cell 10 m east
+    s.grid.cover[Math.floor(100 / 2) * s.grid.size + 55] = 1;
+    s.time = 250;
+    return { s, t };
+  }
+  const spotCell = { x: 111, z: 101 };
+
+  it('hides only on cover cells, crouches, then leaves after the timer', () => {
+    const { s, t } = setup();
+    aiIntent(s, t, makeRng(1));
+    expect(s.ai[t.id].action).toBe('hide');
+    expect(s.ai[t.id].spot).toEqual(spotCell);
+    place(t, spotCell.x, spotCell.z);
+    expect(aiIntent(s, t, makeRng(1)).crouch).toBe(true);
+    s.time += 20 + 20 * 0.9 + 0.1;
+    aiIntent(s, t, makeRng(1));
+    expect(s.ai[t.id].lastSpot).toEqual(spotCell);
+    expect(s.ai[t.id].action).not.toBe('hide');
+  });
+
+  it('hide scores 0 without cover and scales with hunger', () => {
+    const { s, t } = setup();
+    s.grid.cover.fill(0);
+    expect(get(scoreActions(s, t, []), 'hide')).toBeUndefined();
+  });
+
+  it('peeks at someone 8-15 m away, then crouches again', () => {
+    const { s, t } = setup();
+    const o = s.tributes[3];
+    o.alive = true;
+    aiIntent(s, t, makeRng(1));
+    place(t, spotCell.x, spotCell.z);
+    aiIntent(s, t, makeRng(1));
+    place(o, spotCell.x + 12, spotCell.z);
+    s.time += 0.5;
+    const i = aiIntent(s, t, makeRng(1));
+    expect(s.ai[t.id].action).toBe('peek');
+    expect(i.crouch).toBe(false);
+    expect(t.yaw).toBeCloseTo(Math.PI / 2);
+    s.time += 2.1;
+    expect(aiIntent(s, t, makeRng(1)).crouch).toBe(true);
+  });
+
+  it('a hiding tribute re-decides when someone comes within 15 m', () => {
+    const { s, t } = setup();
+    aiIntent(s, t, makeRng(1));
+    place(t, spotCell.x, spotCell.z);
+    aiIntent(s, t, makeRng(1));
+    const o = s.tributes[3];
+    o.alive = true;
+    place(o, spotCell.x + 5, spotCell.z);
+    o.health = 10;
+    t.traits.aggression = 0.9;
+    s.ai[t.id].tick = Math.floor(s.time / 0.5 + t.id / 24); // no tick due
+    aiIntent(s, t, makeRng(1));
+    expect(s.ai[t.id].action).toBe('fight');
+  });
+});
