@@ -7,6 +7,11 @@ const SEEK = 30;
 const FLEE_SEEN = 20;
 const HIDE_RADIUS = 30;
 const HIDE_CLEAR = 10;
+const HIDE_FAR = 15;
+const HIDE_COOL = 30;
+const NEAR_COVER = 15;
+const PEEK_TIME = 2;
+const PEEK_COOL = 6;
 const HIT_MEMORY = 5;
 const NOISE = 0.05;
 const HYSTERESIS = 0.1;
@@ -50,24 +55,27 @@ function nearestItem(state, t, test) {
   return best && { item: best, d: bestD };
 }
 
-// Nearest grass or forest cell within 30 m with nobody within 10 m, or null.
+// Nearest free cover cell within 30 m, at least 15 m from the last hiding spot, with
+// nobody within 10 m. Returns the cell centre or null.
 export function findHideSpot(state, t) {
   const { grid } = state;
+  if (!grid.cover) return null;
   const { size, cell } = grid;
   const span = Math.ceil(HIDE_RADIUS / cell);
   const cx = Math.floor(t.pos.x / cell);
   const cz = Math.floor(t.pos.z / cell);
+  const last = state.ai?.[t.id]?.lastSpot;
   const others = state.tributes.filter((o) => o !== t && o.alive);
   let best = null;
   let bestD = Infinity;
   for (let z = Math.max(0, cz - span); z <= Math.min(size - 1, cz + span); z++) {
     for (let x = Math.max(0, cx - span); x <= Math.min(size - 1, cx + span); x++) {
       const i = z * size + x;
-      const ter = grid.terrain[i];
-      if ((ter !== TERRAIN.grass && ter !== TERRAIN.forest) || grid.tree[i]) continue;
+      if (!grid.cover[i] || grid.tree[i] || grid.terrain[i] === TERRAIN.water) continue;
       const p = { x: (x + 0.5) * cell, z: (z + 0.5) * cell };
       const d = dist(p, t.pos);
       if (d > HIDE_RADIUS || d >= bestD) continue;
+      if (last && dist(p, last) < HIDE_FAR) continue;
       if (others.some((o) => dist(o.pos, p) < HIDE_CLEAR)) continue;
       bestD = d;
       best = p;
@@ -120,9 +128,16 @@ export function scoreActions(state, t, seen = perceive(state, t)) {
     if (d <= FLEE_SEEN) add('flee', x, C * (1 - h + Math.max(0, 1 - r)));
   }
 
-  if (findHideSpot(state, t)) {
+  const hiding = mem?.action === 'hide' || mem?.action === 'peek';
+  if (hiding || findHideSpot(state, t)) {
     const night = clockAt(state.time).night;
-    add('hide', null, 0.15 + 0.35 * C + (night ? 0.25 : 0) - (alive <= 4 ? 0.3 : 0));
+    const cool = mem?.hideCool != null && state.time - mem.hideCool < HIDE_COOL ? 0.4 : 0;
+    const base = 0.15 + 0.35 * C + (night ? 0.25 : 0) - (alive <= 4 ? 0.3 : 0);
+    add('hide', null, base * Math.min(1, f / 0.5) - cool);
+  }
+  if (hiding && !(mem.peekCool != null && state.time - mem.peekCool < PEEK_COOL)) {
+    const x = seen.find((o) => dist(o.pos, t.pos) >= 8 && dist(o.pos, t.pos) <= 15);
+    if (x) add('peek', x, 0.3 + 0.3 * C);
   }
   add('wander', null, 0.1);
   return out;
@@ -154,7 +169,7 @@ const SPREAD = 0.1;
 const SPRINT_MAX = 15;
 const FLEE_DIST = 30;
 
-const idle = () => ({ move: { x: 0, z: 0 }, sprint: false, jump: false, pickup: false, use: null, attack: false });
+const idle = () => ({ move: { x: 0, z: 0 }, sprint: false, jump: false, pickup: false, use: null, attack: false, crouch: false });
 
 function face(t, to, intent) {
   const dx = to.x - t.pos.x;
@@ -245,16 +260,30 @@ function walk(state, t, mem, goal, intent) {
   return true;
 }
 
+function leaveHide(state, mem) {
+  if (mem.spot) mem.lastSpot = mem.spot;
+  mem.hideCool = state.time;
+  mem.hideUntil = null;
+  mem.spot = null;
+}
+
 function decide(state, t, mem, rng) {
   const scores = scoreActions(state, t);
   const pick = pickAction(state, t, scores, rng);
+  const was = mem.action === 'hide' || mem.action === 'peek';
+  const stays = pick && (pick.kind === 'hide' || pick.kind === 'peek');
+  if (was && !stays) leaveHide(state, mem);
+  const keep = was && stays ? mem.spot : null;
+  if (pick?.kind === 'peek' && mem.action !== 'peek') mem.peekUntil = state.time + PEEK_TIME;
   mem.action = pick ? pick.kind : null;
   mem.target = pick ? pick.target : null;
   mem.path = [];
   mem.goal = null;
-  mem.spot = null;
+  mem.spot = keep;
+  if (pick?.kind === 'hide' && keep) return;
   if (pick?.kind === 'flee') mem.spot = fleeSpot(state, t, pick.target.pos);
   if (pick?.kind === 'hide') mem.spot = findHideSpot(state, t);
+  if (pick?.kind === 'hide' && !mem.spot) mem.action = null;
 }
 
 // The intent of one tribute: re-decide on a 0.5 s tick, then carry out the action.
@@ -269,7 +298,10 @@ export function aiIntent(state, t, rng) {
   mem.lastHealth = t.health;
   const tick = Math.floor(state.time / DECIDE + t.id / 24);
   const targetGone = (mem.action === 'fight' || mem.action === 'flee') && !mem.target?.alive;
-  if (hurt || tick !== mem.tick || !mem.action || targetGone) {
+  const crowded =
+    mem.action === 'hide' &&
+    state.tributes.some((o) => o !== t && o.alive && dist(o.pos, t.pos) < NEAR_COVER);
+  if (hurt || crowded || tick !== mem.tick || !mem.action || targetGone) {
     mem.tick = tick;
     decide(state, t, mem, rng);
   }
@@ -327,8 +359,28 @@ export function aiIntent(state, t, rng) {
         break;
       }
       if (Math.hypot(mem.spot.x - t.pos.x, mem.spot.z - t.pos.z) > WAYPOINT) {
-        if (!walk(state, t, mem, { ...mem.spot, key: 'w-hide' }, intent)) mem.action = null;
+        if (!walk(state, t, mem, { ...mem.spot, key: 'w-hide' }, intent)) {
+          leaveHide(state, mem);
+          mem.action = null;
+        }
+        break;
       }
+      mem.hideUntil ??= state.time + 20 + 20 * t.traits.caution;
+      if (state.time >= mem.hideUntil) {
+        leaveHide(state, mem);
+        mem.action = null;
+      } else intent.crouch = true;
+      break;
+    }
+    case 'peek': {
+      const x = mem.target;
+      if (state.time >= mem.peekUntil || !x?.alive) {
+        mem.peekCool = state.time;
+        mem.action = 'hide';
+        intent.crouch = true;
+        break;
+      }
+      t.yaw = Math.atan2(x.pos.x - t.pos.x, x.pos.z - t.pos.z);
       break;
     }
     case 'wander': {
