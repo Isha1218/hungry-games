@@ -609,6 +609,8 @@ export function isBlocked(grid, x, z) {
   return grid.tree[cellAt(grid, x, z)] === 1;
 }
 
+const scratch = { n: 0, g: null, parent: null, closed: null };
+
 const NEIGHBOURS = [
   [1, 0], [-1, 0], [0, 1], [0, -1],
   [1, 1], [1, -1], [-1, 1], [-1, -1],
@@ -631,9 +633,16 @@ export function findPath(grid, from, to) {
     return Math.max(dx, dz) + (Math.SQRT2 - 1) * Math.min(dx, dz);
   };
 
-  const g = new Float64Array(size * size).fill(Infinity);
-  const parent = new Int32Array(size * size).fill(-1);
-  const closed = new Uint8Array(size * size);
+  if (scratch.n !== size * size) {
+    scratch.n = size * size;
+    scratch.g = new Float64Array(size * size);
+    scratch.parent = new Int32Array(size * size);
+    scratch.closed = new Uint8Array(size * size);
+  }
+  const { g, parent, closed } = scratch;
+  g.fill(Infinity);
+  parent.fill(-1);
+  closed.fill(0);
   const heap = []; // [f, index], binary min-heap on f
   const push = (item) => {
     let i = heap.push(item) - 1;

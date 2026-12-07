@@ -197,6 +197,35 @@ function fleeSpot(state, t, from) {
   return null;
 }
 
+const FAR = 60;
+const SUB = 50;
+
+// Goals over 60 m away get a sub-goal 50 m along the straight line, moved to the
+// nearest dry cell if needed. Returns null when no sub-goal is needed or none is dry.
+export function subGoal(grid, from, goal) {
+  const d = Math.hypot(goal.x - from.x, goal.z - from.z);
+  if (d <= FAR) return null;
+  const max = grid.size * grid.cell - 0.01;
+  const x0 = Math.min(Math.max(from.x + ((goal.x - from.x) / d) * SUB, 0), max);
+  const z0 = Math.min(Math.max(from.z + ((goal.z - from.z) / d) * SUB, 0), max);
+  for (let r = 0; r <= 8; r++) {
+    let best = null;
+    let bd = Infinity;
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dz = -r; dz <= r; dz++) {
+        if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+        const x = x0 + dx * grid.cell;
+        const z = z0 + dz * grid.cell;
+        if (!isDry(grid, x, z)) continue;
+        const dd = dx * dx + dz * dz;
+        if (dd < bd) { bd = dd; best = { x, z }; }
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
 // Walks toward goal along an A* path (replanned once a second or on a new goal).
 // Returns false when there is nowhere to walk.
 function walk(state, t, mem, goal, intent) {
@@ -204,7 +233,7 @@ function walk(state, t, mem, goal, intent) {
   if (!mem.goal || mem.goal.key !== goal.key || mem.planned !== stamp) {
     mem.planned = stamp;
     mem.goal = { x: goal.x, z: goal.z, key: goal.key };
-    mem.path = findPath(state.grid, t.pos, goal);
+    mem.path = findPath(state.grid, t.pos, subGoal(state.grid, t.pos, goal) ?? goal);
   }
   while (mem.path.length && Math.hypot(mem.path[0].x - t.pos.x, mem.path[0].z - t.pos.z) < WAYPOINT) {
     mem.path.shift();

@@ -227,3 +227,15 @@ describe('behaviour', () => {
     expect(aiIntent(s, t, makeRng(1)).move).toEqual({ x: 0, z: 0 });
   });
 });
+
+describe('long trips', () => {
+  it('subGoal is 50 m along the line for far goals and null for near ones', async () => {
+    const { subGoal } = await import('./ai.js');
+    const state = makeState(7);
+    const from = { x: 100, z: 256 };
+    expect(subGoal(state.grid, from, { x: 150, z: 256 })).toBeNull();
+    const s = subGoal(state.grid, from, { x: 300, z: 256 });
+    expect(Math.hypot(s.x - 100, s.z - 256)).toBeGreaterThan(40);
+    expect(Math.hypot(s.x - 100, s.z - 256)).toBeLessThan(60);
+  });
+});
