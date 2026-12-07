@@ -64,7 +64,7 @@ export const ASSETS = [
   ]),
   'animations/UAL1_Standard.glb',
   ...['fern_02', 'grass_medium_01', 'boulder_01', 'dead_tree_trunk_02', 'medical_box'].flatMap(polyHaven),
-  ...['Grass004', 'Ground037', 'Rock030'].flatMap(ambientCG),
+  ...['Grass004', 'Ground037', 'Rock030', 'Snow010A', 'Ground080', 'Ground109', 'Rock029'].flatMap(ambientCG),
   'textures/waternormals.jpg',
 ];
 
