@@ -1,4 +1,4 @@
-import { findPath, TERRAIN } from './grid.js';
+import { findPath, TERRAIN, ZONE } from './grid.js';
 import { ITEMS } from './items.js';
 import { WEAPONS, weaponOf } from './combat.js';
 import { clockAt } from './clock.js';
@@ -13,6 +13,11 @@ const NEAR_COVER = 15;
 const PEEK_TIME = 2;
 const PEEK_COOL = 6;
 const HIT_MEMORY = 5;
+const FOOD_MEMORY = 40;
+const LAST_SEEN_MAX = 60;
+const SEARCH_RADIUS = 15;
+const SEARCH_TIME = 10;
+const ARRIVE = 3;
 const NOISE = 0.05;
 const HYSTERESIS = 0.1;
 
@@ -139,6 +144,17 @@ export function scoreActions(state, t, seen = perceive(state, t)) {
     const x = seen.find((o) => dist(o.pos, t.pos) >= 8 && dist(o.pos, t.pos) <= 15);
     if (x) add('peek', x, 0.3 + 0.3 * C);
   }
+  if (seen.length === 0) {
+    const ls = mem?.lastSeen;
+    if (ls) {
+      const age = state.time - ls.time;
+      if (age < LAST_SEEN_MAX) add('investigate', null, 0.8 * A * (1 - age / LAST_SEEN_MAX));
+    }
+    if (A >= 0.6) add('roam', null, 0.35 * A);
+  }
+  if (!t.inv.some((it) => it && it.kind === 'food') && f < 0.6 && !nearestItem(state, t, (i) => i.stat === 'hunger')) {
+    add('forage', null, 0.9 * (1 - f));
+  }
   add('wander', null, 0.1);
   return out;
 }
@@ -212,6 +228,35 @@ function fleeSpot(state, t, from) {
   return null;
 }
 
+// A dry cell between min and max metres away (not desert when noDesert), or null.
+function tripSpot(state, t, min, max, noDesert, rng) {
+  const { grid } = state;
+  const limit = grid.size * grid.cell;
+  for (let n = 0; n < 40; n++) {
+    const a = rng() * Math.PI * 2;
+    const d = min + rng() * (max - min);
+    const x = t.pos.x + Math.sin(a) * d;
+    const z = t.pos.z + Math.cos(a) * d;
+    if (x < 0 || z < 0 || x >= limit || z >= limit || !isDry(grid, x, z)) continue;
+    if (noDesert && grid.zone && grid.zone[Math.floor(z / grid.cell) * grid.size + Math.floor(x / grid.cell)] === ZONE.desert) continue;
+    return { x, z, key: `w${x.toFixed(1)},${z.toFixed(1)}` };
+  }
+  return null;
+}
+
+// Remember food within 40 m, forget remembered food found gone, note the last sighting.
+function updateMemory(state, t, mem, seen) {
+  const ids = new Set(state.items.map((i) => i.id));
+  const food = (mem.food ?? []).filter((f) => ids.has(f.id) || dist(f, t.pos) > FOOD_MEMORY);
+  for (const it of state.items) {
+    if (ITEMS[it.kind].stat === 'hunger' && dist(it, t.pos) <= FOOD_MEMORY && !food.some((f) => f.id === it.id)) {
+      food.push({ id: it.id, x: it.x, z: it.z });
+    }
+  }
+  mem.food = food;
+  if (seen.length) mem.lastSeen = { x: seen[0].pos.x, z: seen[0].pos.z, time: state.time };
+}
+
 const FAR = 60;
 const SUB = 50;
 
@@ -267,14 +312,18 @@ function leaveHide(state, mem) {
   mem.spot = null;
 }
 
-function decide(state, t, mem, rng) {
-  const scores = scoreActions(state, t);
+function decide(state, t, mem, rng, seen) {
+  const scores = scoreActions(state, t, seen);
   const pick = pickAction(state, t, scores, rng);
   const was = mem.action === 'hide' || mem.action === 'peek';
   const stays = pick && (pick.kind === 'hide' || pick.kind === 'peek');
   if (was && !stays) leaveHide(state, mem);
   const keep = was && stays ? mem.spot : null;
   if (pick?.kind === 'peek' && mem.action !== 'peek') mem.peekUntil = state.time + PEEK_TIME;
+  if (pick?.kind !== mem.action) {
+    mem.trip = null;
+    mem.search = null;
+  }
   mem.action = pick ? pick.kind : null;
   mem.target = pick ? pick.target : null;
   mem.path = [];
@@ -303,7 +352,9 @@ export function aiIntent(state, t, rng) {
     state.tributes.some((o) => o !== t && o.alive && dist(o.pos, t.pos) < NEAR_COVER);
   if (hurt || crowded || tick !== mem.tick || !mem.action || targetGone) {
     mem.tick = tick;
-    decide(state, t, mem, rng);
+    const seen = perceive(state, t);
+    updateMemory(state, t, mem, seen);
+    decide(state, t, mem, rng, seen);
   }
 
   switch (mem.action) {
@@ -381,6 +432,54 @@ export function aiIntent(state, t, rng) {
         break;
       }
       t.yaw = Math.atan2(x.pos.x - t.pos.x, x.pos.z - t.pos.z);
+      break;
+    }
+    case 'investigate': {
+      const ls = mem.lastSeen;
+      if (!ls) {
+        mem.action = null;
+        break;
+      }
+      if (!mem.search && Math.hypot(ls.x - t.pos.x, ls.z - t.pos.z) > ARRIVE) {
+        if (!walk(state, t, mem, { x: ls.x, z: ls.z, key: `w${ls.x.toFixed(1)},${ls.z.toFixed(1)}` }, intent)) {
+          mem.lastSeen = null;
+          mem.action = null;
+        }
+        break;
+      }
+      mem.search ??= { until: state.time + SEARCH_TIME, point: null };
+      if (state.time >= mem.search.until) {
+        mem.lastSeen = null;
+        mem.search = null;
+        mem.action = null;
+        break;
+      }
+      const p = mem.search.point;
+      if (!p || Math.hypot(p.x - t.pos.x, p.z - t.pos.z) < ARRIVE || !walk(state, t, mem, p, intent)) {
+        const a = rng() * Math.PI * 2;
+        const d = Math.sqrt(rng()) * SEARCH_RADIUS;
+        const x = ls.x + Math.sin(a) * d;
+        const z = ls.z + Math.cos(a) * d;
+        mem.search.point = isDry(state.grid, x, z) ? { x, z, key: `w${x.toFixed(1)},${z.toFixed(1)}` } : null;
+      }
+      break;
+    }
+    case 'roam':
+    case 'forage': {
+      if (mem.action === 'forage') {
+        let best = null;
+        let bd = Infinity;
+        for (const f of mem.food ?? []) {
+          const d = dist(f, t.pos);
+          if (d < bd) { bd = d; best = f; }
+        }
+        if (best) mem.trip = { x: best.x, z: best.z, key: `w${best.id}` };
+        else if (!mem.trip) mem.trip = tripSpot(state, t, 60, 150, true, rng);
+      } else if (!mem.trip) mem.trip = tripSpot(state, t, 60, 120, false, rng);
+      if (!mem.trip || Math.hypot(mem.trip.x - t.pos.x, mem.trip.z - t.pos.z) < ARRIVE || !walk(state, t, mem, mem.trip, intent)) {
+        mem.trip = null;
+        mem.action = null;
+      }
       break;
     }
     case 'wander': {
