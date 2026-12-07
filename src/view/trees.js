@@ -2,7 +2,7 @@
 // Importing this loads ez-tree and its textures, so scene.js imports it on demand.
 import * as THREE from 'three';
 import { Tree, TreePreset } from '@dgreenheck/ez-tree';
-import { heightAt } from '../sim/grid.js';
+import { PROP, heightAt } from '../sim/grid.js';
 
 export const PINE_BUDGET = { near: 8000, far: 1000 }; // triangles per pine
 const NEAR = 45; // m from the camera within which the full mesh is drawn
@@ -21,6 +21,10 @@ const PINES = [
   { preset: 'Pine Medium', leaves: 17, crown: 0.4 },
   { preset: 'Pine Large', leaves: 13, crown: 0.45 },
 ];
+// Multipliers on the needle and bark textures for pines in snow. Above 1, so the
+// dark needles brighten toward frost.
+const FROST_LEAVES = new THREE.Color(2.4, 2.5, 2.7);
+const FROST_BARK = new THREE.Color(1.5, 1.5, 1.6);
 const FAR_BRANCHES = 36;
 const FAR_LEAVES = 5;
 const FAR_LEAF_SCALE = 2.8;
@@ -41,6 +45,7 @@ export function pineSpots(grid, rng) {
       yaw: rng() * Math.PI * 2,
       scale: MIN_SCALE + rng() * SCALE_RANGE,
       preset: Math.floor(rng() * PINES.length),
+      snow: grid.prop?.[i] === PROP.snowPine,
     });
   }
   return spots;
@@ -137,13 +142,20 @@ export function makeForest(grid, assets, rng) {
   );
 
   const group = new THREE.Group();
+  // Frosted pines share the green pines' geometry and only change the material.
+  const frosted = (material, part) => {
+    const m = material.clone();
+    m.color.copy(part === 'leaves' ? FROST_LEAVES : FROST_BARK);
+    return m;
+  };
   const meshes = PINES.map((pine, preset) => {
-    const capacity = spots.filter((s) => s.preset === preset).length;
+    const capacity = (snow) => spots.filter((s) => s.preset === preset && s.snow === snow).length;
     const build = (lod) =>
-      pineParts(pine, lod).map(({ part, geometry, material }) => {
-        const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+      pineParts(pine, lod).flatMap(({ part, geometry, material }) =>
+        [false, true].map((snow) => {
+        const mesh = new THREE.InstancedMesh(geometry, snow ? frosted(material, part) : material, capacity(snow));
         mesh.name = `${pine.preset} ${lod} ${part}`;
-        mesh.userData = { preset, lod };
+        mesh.userData = { preset, lod, snow };
         mesh.count = 0;
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         // Instances move between meshes, and surround the camera anyway.
@@ -152,7 +164,8 @@ export function makeForest(grid, assets, rng) {
         mesh.castShadow = mesh.receiveShadow = lod === 'near';
         group.add(mesh);
         return mesh;
-      });
+        }),
+      );
     return { near: build('near'), far: build('far') };
   });
 
@@ -162,14 +175,16 @@ export function makeForest(grid, assets, rng) {
     sortedAt = now;
     const buckets = lodBuckets(spots, camPos);
     for (const lod of ['near', 'far']) {
-      const counts = PINES.map(() => 0);
+      const counts = PINES.map(() => [0, 0]);
       for (const spot of buckets[lod]) {
-        const n = counts[spot.preset]++;
-        for (const mesh of meshes[spot.preset][lod]) mesh.setMatrixAt(n, matrices.get(spot));
+        const n = counts[spot.preset][+spot.snow]++;
+        for (const mesh of meshes[spot.preset][lod]) {
+          if (mesh.userData.snow === spot.snow) mesh.setMatrixAt(n, matrices.get(spot));
+        }
       }
       meshes.forEach((byLod, preset) => {
         for (const mesh of byLod[lod]) {
-          mesh.count = counts[preset];
+          mesh.count = counts[preset][+mesh.userData.snow];
           mesh.instanceMatrix.needsUpdate = true;
         }
       });
