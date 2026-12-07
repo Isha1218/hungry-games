@@ -26,6 +26,7 @@ export const STRINGS = {
   restart: 'Press R to restart',
   loading: 'Loading',
   loadFailed: 'Could not load',
+  credits: 'Art: ambientCG, Poly Haven, Quaternius and ez-tree, all free to use. Full credits in public/assets/CREDITS.md.',
   day: 'Day',
   district: 'District',
   fallen: 'Fallen',
