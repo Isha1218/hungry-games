@@ -40,6 +40,8 @@ export function snapToTexels(pos, out = new THREE.Vector3(), dir = SUN_DIRECTION
 
 const DAY_END = DUSK / DAY; // fraction of the day at which dusk starts
 const BLEND = 20 / DAY; // night and day blend over 20 s
+// The first morning has no night before it, so day 1 is lit from here on.
+export const FIRST_LIGHT = BLEND;
 const MOON_ELEVATION = 30;
 const lerp = THREE.MathUtils.lerp;
 const smooth = THREE.MathUtils.smoothstep;

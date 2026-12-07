@@ -19,6 +19,7 @@ import { loadAssets } from './view/assets.js';
 import { lockPointer, makeFollowCamera } from './view/camera.js';
 import { NoWebGL2, makeRenderer } from './view/renderer.js';
 import { makeScene } from './view/scene.js';
+import { FIRST_LIGHT } from './view/sky.js';
 
 const ASSET_SHARE = 0.9; // of the loading bar
 const FAR_BOT = 80; // m from the player beyond which a bot's animation pauses
@@ -117,7 +118,8 @@ async function main() {
     view.sync(state);
     orbit.follow(eye);
     view.rollCall.update(dt);
-    view.setTime(clockAt(state.time).frac);
+    const clock = clockAt(state.time);
+    view.setTime(clock.day === 1 ? Math.max(clock.frac, FIRST_LIGHT) : clock.frac);
     view.render();
     hud.update(player, state);
     checkEnd();
