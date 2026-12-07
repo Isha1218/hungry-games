@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { lookFor, makeCharacter } from './character.js';
 import { makeDecor } from './decor.js';
+import { makeZoneDecor } from './zonedecor.js';
 import { makeGrass } from './grass.js';
 import { makeItems, makeStockpileMarker } from './items.js';
 import { makePortraits } from './portraits.js';
@@ -35,11 +36,13 @@ export async function makeScene(state, renderer, assets, rng, looks) {
   // Sets its own shadow flags, since only near pines cast them.
   const forest = makeForest(grid, assets, rng);
   const decor = await makeDecor(grid, assets, rng);
+  const zoneDecor = await makeZoneDecor(grid, assets, rng);
   const items = makeItems(grid, state.items, assets);
   scene.add(
     shade(makeTerrain(grid, assets.textures), false),
     forest.group,
     decor.group,
+    zoneDecor.group,
     ...[makeStockpileMarker(grid), items.group].map((o) => shade(o)),
     makePlatforms(grid, state.tributes),
   );
@@ -51,6 +54,7 @@ export async function makeScene(state, renderer, assets, rng, looks) {
 
   const water = makeWater(grid, assets.textures, sky);
   if (water.mesh) scene.add(shade(water.mesh, false));
+  if (water.ice) scene.add(shade(water.ice, false));
 
   // In the order of state.tributes.
   const figures = state.tributes.map((t) =>
@@ -107,6 +111,7 @@ export async function makeScene(state, renderer, assets, rng, looks) {
     forest.update(camera.position);
     grass.update(camera.position, time);
     decor.update(camera.position);
+    zoneDecor.update(camera.position);
     water.update(time);
     renderer.render(scene, camera);
   };

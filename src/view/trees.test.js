@@ -61,7 +61,7 @@ describe('makeForest', () => {
     expect(PINE_BUDGET).toEqual({ near: 8000, far: 1000 });
     for (const preset of [0, 1, 2]) {
       for (const lod of ['near', 'far']) {
-        const parts = meshes.filter((m) => m.userData.preset === preset && m.userData.lod === lod);
+        const parts = meshes.filter((m) => m.userData.preset === preset && m.userData.lod === lod && !m.userData.snow);
         expect(parts).toHaveLength(2);
         const total = parts.reduce((sum, m) => sum + triangles(m), 0);
         expect(total).toBeGreaterThan(0);
@@ -69,6 +69,16 @@ describe('makeForest', () => {
       }
     }
     expect(asserted).toEqual(Array(6).fill(true));
+  });
+
+  it('draws pines on snow cells with frosted materials and the same geometry', () => {
+    const snowSpots = spots.filter((s) => s.snow);
+    expect(snowSpots.length).toBeGreaterThan(0);
+    expect(snowSpots.every((s) => grid.prop[cellAt(grid, s.x, s.z)] === 2)).toBe(true);
+    const green = meshes.find((m) => m.userData.preset === 0 && m.userData.lod === 'near' && !m.userData.snow && m.name.endsWith('leaves'));
+    const frost = meshes.find((m) => m.userData.preset === 0 && m.userData.lod === 'near' && m.userData.snow && m.name.endsWith('leaves'));
+    expect(frost.geometry).toBe(green.geometry);
+    expect(frost.material.color.r).toBeGreaterThan(green.material.color.r);
   });
 
   it('uses materials that work with instancing', () => {
@@ -100,8 +110,8 @@ describe('makeForest', () => {
     const cam = { x: 128, z: 128 };
     forest.update(cam, 10000);
     const matrix = new THREE.Matrix4();
-    const mesh = meshes.find((m) => m.userData.preset === 0 && m.userData.lod === 'near');
-    const wanted = lodBuckets(spots, cam).near.filter((s) => s.preset === 0);
+    const mesh = meshes.find((m) => m.userData.preset === 0 && m.userData.lod === 'near' && !m.userData.snow);
+    const wanted = lodBuckets(spots, cam).near.filter((s) => s.preset === 0 && !s.snow);
     expect(mesh.count).toBe(wanted.length);
     wanted.forEach((s, i) => {
       mesh.getMatrixAt(i, matrix);

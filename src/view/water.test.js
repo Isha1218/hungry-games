@@ -30,7 +30,7 @@ describe('water', () => {
       covered.set(cell, (covered.get(cell) ?? 0) + 1);
       expect(new THREE.Triangle(...corners).getNormal(new THREE.Vector3()).y).toBeCloseTo(1);
     }
-    const wet = [...grid.terrain.keys()].filter((i) => grid.terrain[i] === TERRAIN.water);
+    const wet = [...grid.terrain.keys()].filter((i) => grid.terrain[i] === TERRAIN.water || grid.terrain[i] === TERRAIN.shallow);
     expect([...covered.keys()].sort((a, b) => a - b)).toEqual(wet);
     expect([...covered.values()].every((n) => n === 2)).toBe(true);
     for (let i = 0; i < position.count; i++) {
@@ -62,6 +62,14 @@ describe('water', () => {
     expect(fineDrift.value.equals(first[1])).toBe(false);
     update(1e6);
     for (const v of [...drift.value, ...fineDrift.value]) expect(Math.abs(v)).toBeLessThan(1);
+  });
+
+  it('draws a still ice surface over ice cells only', () => {
+    const { ice } = setup();
+    const n = grid.terrain.filter((t) => t === TERRAIN.ice).length;
+    expect(n).toBeGreaterThan(0);
+    expect(ice.geometry.index.count).toBe(n * 6);
+    expect(ice.material.normalMap).toBeNull();
   });
 
   it('makes no mesh on a map without water', () => {

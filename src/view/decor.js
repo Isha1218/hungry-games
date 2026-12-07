@@ -99,7 +99,7 @@ export function fernMask() {
 }
 
 // A copy of `geometry` with about `triangles` triangles and only the vertices they use.
-function simplified(geometry, triangles) {
+export function simplified(geometry, triangles) {
   const { position } = geometry.attributes;
   const positions = new Float32Array(position.count * 3);
   for (let i = 0; i < position.count; i++) {
